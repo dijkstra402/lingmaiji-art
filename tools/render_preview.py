@@ -11,6 +11,7 @@ names={'courtyard':'青云庭院','characters':'角色检查','face':'头脸检�
 names.update({'bodies':'四体型展示','bodies-pose':'四体型展示','male-face':'成男近景','female-face':'成女近景','hand':'手部近景','hand-back':'手背近景'})
 names.update({'emei-front':'峨嵋剑修_正面','emei-back':'峨嵋剑修_背面','emei-detail':'峨嵋剑修_上身','emei-hem':'峨嵋剑修_腰绣','emei-pose':'峨嵋剑修_正面','emei-sword':'云岫剑_编辑'})
 names.update({'emei-face':'峨嵋剑修_头脸','emei-profile':'峨嵋剑修_侧脸','emei-blink':'峨嵋剑修_头脸','emei-smile':'峨嵋剑修_头脸','emei-focus':'峨嵋剑修_头脸'})
+names.update({'emei-grip':'峨嵋剑修_握剑','emei-hand':'峨嵋剑修_手背','emei-boots':'峨嵋剑修_云履'})
 new_bodies=key in ['bodies','bodies-pose','male-face','female-face','hand','hand-back']
 source='灵脉纪_峨嵋剑修.blend' if key.startswith('emei-') else '灵脉纪_四体型.blend' if new_bodies else '灵脉纪_首批资产.blend'
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/source))

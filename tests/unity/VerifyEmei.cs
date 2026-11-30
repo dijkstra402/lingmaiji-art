@@ -74,7 +74,7 @@ public static class VerifyEmei
         var triangles = meshes.Select(r => r.sharedMesh.triangles.Length / 3).ToArray();
         var catalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(File.ReadAllText(LingMaiJiImport.Folder + "/materials.json"));
         Debug.Log("Unity 三级三角面：" + string.Join(", ", triangles));
-        Assert.IsTrue(triangles[0] == catalog.triangles[0] && triangles[1] < triangles[0] * .6f && triangles[2] < triangles[0] * .3f, "Unity 距离网格面数错误");
+        Assert.IsTrue(triangles.SequenceEqual(catalog.triangles) && triangles[1] < triangles[0] * .55f && triangles[2] < triangles[0] * .25f, "Unity 距离网格面数错误");
         foreach (var mesh in meshes)
         {
             Assert.IsTrue(mesh.sharedMesh.bindposes.Length >= 150, "Unity 关节映射丢失");
@@ -82,7 +82,9 @@ public static class VerifyEmei
             var restPoints = mesh.sharedMesh.vertices.Select(v => mesh.transform.TransformPoint(v)).ToArray();
             var height = restPoints.Max(v => v.y) - restPoints.Min(v => v.y);
             Debug.Log(mesh.name + " 实际静态高度：" + height + "，动画包围高度：" + mesh.bounds.size.y);
-            Assert.IsTrue(height > 1.95f && height < 1.97f, "Unity 米制尺寸错误");
+            var skinSlot = Array.FindIndex(mesh.sharedMaterials, m => m.name == "剑修_皮肤");
+            var skinTop = mesh.sharedMesh.GetTriangles(skinSlot).Max(i => restPoints[i].y);
+            Assert.IsTrue(skinTop > 1.815f && skinTop < 1.825f && Mathf.Abs(restPoints.Min(v => v.y)) < .001f, "Unity 人体米制尺寸或脚底位置错误");
             Assert.IsTrue(mesh.sharedMesh.boneWeights.All(w => Mathf.Abs(w.weight0 + w.weight1 + w.weight2 + w.weight3 - 1) < .0002f), "Unity 蒙皮权重错误");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.name == "Universal Render Pipeline/Lit"), "材质未转换到 URP");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.isSupported), "URP 材质不能在本机渲染");
@@ -168,7 +170,7 @@ public static class VerifyEmei
         // 新建 URP 管线的首个渲染请求用于初始化，验收从下一帧开始。
         lod.ForceLOD(0);
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
-        for (var view = 0; view < 4; view++)
+        for (var view = 0; view < 7; view++)
         {
             var level = view < 3 ? view : 0;
             if (view == 3)
@@ -176,21 +178,41 @@ public static class VerifyEmei
                 camera.transform.position = new Vector3(-.32f, 1.75f, 1.1f);
                 camera.transform.LookAt(new Vector3(0, 1.72f, .04f));
             }
+            if (view == 4)
+            {
+                var point = meshes[0].bones.Single(b => b.name == "finger3-1.L").position;
+                camera.fieldOfView = 30;
+                camera.transform.position = point + new Vector3(-.38f, .27f, -.04f);
+                camera.transform.LookAt(point);
+            }
+            if (view == 5)
+            {
+                var point = (meshes[0].bones.Single(b => b.name == "wrist.R").position + meshes[0].bones.Single(b => b.name == "finger3-3.R").position) / 2;
+                camera.transform.position = point + new Vector3(.12f, .23f, .42f);
+                camera.transform.LookAt(point);
+            }
+            if (view == 6)
+            {
+                camera.transform.position = new Vector3(-.75f, .44f, 1.1f);
+                camera.transform.LookAt(new Vector3(-.10f, .15f, .04f));
+            }
             lod.ForceLOD(level);
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
-            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : "emei-unity-face.jpg"), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg" }[view - 3]), image.EncodeToJPG(88));
             Assert.IsTrue(image.GetPixels().Count(c => c.r > .2f && c.g > .2f && c.b > .2f) > 10000, "本地渲染没有显示角色");
             if (view < 3)
             {
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > .15f && c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 1000, "渲染缺少青黛织物，可能仍显示临时着色器");
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > .55f && c.g > .55f && c.b > .5f) > 10000, "渲染缺少月白衣料");
             }
-            if (view == 3)
-                Assert.IsTrue(image.GetPixels().Count(c => c.r > c.g * 1.05f && c.g > .25f) > 10000, "头脸近景没有正确显示肤色");
+            if (view >= 3 && view <= 5)
+                Assert.IsTrue(image.GetPixels().Count(c => c.r > c.g * 1.05f && c.g > .25f) > 10000, "头脸或手部近景没有正确显示肤色");
+            if (view == 6)
+                Assert.IsTrue(image.GetPixels().Count(c => c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 10000, "云履近景没有显示青黛织物");
             UnityEngine.Object.DestroyImmediate(image);
         }
         lod.ForceLOD(-1);

@@ -10,6 +10,7 @@ from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
 from geometry import Surface,box,ellipsoid,stroke,tube,vertical_profile
 from human_topology import bind_surface,normalized,surface_projector
 from emei_tailoring import tailor_sleeves
+from emei_footwear import make_boots
 
 
 def add_costume_bones(rig):
@@ -38,9 +39,8 @@ def add_costume_bones(rig):
             bone.head=(sign*(.16 if j==0 else .20),-.12,a)
             bone.tail=(sign*(.20 if j==0 else .25),-.16,b)
             bone.parent=rig.data.edit_bones['root' if j==0 else f'sash0.{side}']
-    grip=rig.data.edit_bones['finger3-1.R'].head.copy()
-    grip+=Vector((0,-.008,-.008))
-    direction=Vector((-.24,-.12,.96)).normalized()
+    direction=(rig.data.edit_bones['finger2-1.R'].head-rig.data.edit_bones['finger5-1.R'].head).normalized()
+    grip=rig.data.edit_bones['finger3-1.R'].head+Vector((.04346162,.01562268,-.00682092))
     bone=rig.data.edit_bones.new('weapon_hand.R')
     bone.head,bone.tail=grip,grip+direction*.18
     bone.parent=rig.data.edit_bones['wrist.R']
@@ -365,16 +365,22 @@ def dress(c,rig,mats):
             thickness=plate.modifiers.new('甲片厚度','SOLIDIFY')
             thickness.thickness=.0016
             trim.build('守脉袍_肩甲包边',c,mats['gold'],rig)
-        bracer=tube('守脉袍_束腕.'+side,[elbow.lerp(wrist,t) for t in [.86,.91,1.0]], [.043,.044,.039],mats['ink_cloth'],c,rig,segments=32)
-        bind_surface(bracer,project)
+        u=(wrist-elbow).normalized().cross(Vector((0,1,0))).normalized()
+        v=(wrist-elbow).normalized().cross(u).normalized()
+        surface=Surface()
+        surface.loft([(elbow.lerp(wrist,t),u*r,v*r) for t,r in [(.86,.043),(.91,.044),(1,.039)]],lambda j,a:{'lowerarm02.'+side:1},32,cap=False)
+        bracer=surface.build('守脉袍_束腕.'+side,c,mats['ink_cloth'],rig)
+        lining=bracer.modifiers.new('束腕向内厚度','SOLIDIFY')
+        lining.thickness=.0014
+        lining.offset=-1
         for t in [.87,.985]:
-            ring=tube('守脉袍_腕箍.'+side,[elbow.lerp(wrist,t),elbow.lerp(wrist,t+.016)],[.045,.045],mats['silver'],c,rig,segments=32)
-            bind_surface(ring,project)
-        foot=rig.data.bones['foot.'+side].head_local
-        for z in [.26,.285]:
-            points=[(foot.x+.063*math.cos(a),foot.y+.061*math.sin(a),z) for a in [j*math.tau/40 for j in range(41)]]
-            edge=tube('守脉袍_靴口绣边.'+side,points,[.0015]*41,mats['silver'],c,rig,segments=6)
-            bind_surface(edge,project)
+            surface=Surface()
+            surface.loft([(elbow.lerp(wrist,x),u*(float(np.interp(x,[.86,.91,1],[.043,.044,.039]))+.0012),v*(float(np.interp(x,[.86,.91,1],[.043,.044,.039]))+.0012)) for x in [t,t+.016]],lambda j,a:{'lowerarm02.'+side:1},32,cap=False)
+            ring=surface.build('守脉袍_腕箍.'+side,c,mats['silver'],rig)
+            thickness=ring.modifiers.new('腕箍向内厚度','SOLIDIFY')
+            thickness.thickness=.001
+            thickness.offset=-1
+    make_boots(c,rig,mats,tree)
     for obj in c.objects:
         if obj.name.startswith('守脉袍_'):
             obj['门派']='峨嵋'

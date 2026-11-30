@@ -14,12 +14,14 @@ from build_bodies import rotate_world
 from build_library import camera,instance,light,scene_settings
 from emei_costume import add_costume_bones,dress
 from emei_head import add_expressions,refine_head
+from emei_hands import grip_rotations,refine_hands
 from emei_weapon import attach_sword,make_scabbard,make_sword,weapon_matrix
 from geometry import box,collection
 
 
 def secondary_actions(rig,actions,scene):
     graph=bpy.context.evaluated_depsgraph_get()
+    grip=grip_rotations(rig)
     for action in actions:
         label=action.name.rsplit('_',1)[1]
         rig.animation_data_create()
@@ -48,15 +50,10 @@ def secondary_actions(rig,actions,scene):
                     rig.pose.bones[name].rotation_quaternion=(1,0,0,0)
                     rotate_world(rig,name,(1,0,0),math.sin(phase)*sign*(.07 if j==0 else .10))
                     rig.pose.bones[name].keyframe_insert('rotation_quaternion',frame=frame,group=name)
-            for finger in range(1,6):
-                for joint in range(1,4):
-                    name=f'finger{finger}-{joint}.R'
-                    rig.pose.bones[name].rotation_mode='QUATERNION'
-                    rig.pose.bones[name].rotation_quaternion=(1,0,0,0)
-                    direction=rig.data.bones[name].tail_local-rig.data.bones[name].head_local
-                    axis=direction.normalized().cross(Vector((0,-1,0))).normalized()
-                    rotate_world(rig,name,axis,.63 if finger==1 else .90)
-                    rig.pose.bones[name].keyframe_insert('rotation_quaternion',frame=frame,group=name)
+            for name,rotation in grip.items():
+                rig.pose.bones[name].rotation_mode='QUATERNION'
+                rig.pose.bones[name].rotation_quaternion=rotation
+                rig.pose.bones[name].keyframe_insert('rotation_quaternion',frame=frame,group=name)
             if label=='倒地':
                 bpy.context.view_layer.update()
                 lowest=[]
@@ -118,6 +115,7 @@ def main():
     under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
     under.vertex_groups['服装可见区域'].add([v.index for v in under.data.vertices if .285<v.co.z<1.0],1,'REPLACE')
     refine_head(c,rig,mats)
+    refine_hands(c,rig)
     sword=make_sword(library,mats)
     hand=rig.data.bones['weapon_hand.R']
     matrix=weapon_matrix(hand.head_local+(hand.tail_local-hand.head_local).normalized()*.075,hand.tail_local-hand.head_local)
@@ -168,6 +166,21 @@ def main():
     rig.animation_data.action=bpy.data.actions[rig.name+'_站立']
     rig.animation_data.action_slot=rig.animation_data.action.slots[0]
     scene.frame_set(1)
+    grip=(rig.pose.bones['wrist.R'].head+rig.pose.bones['finger3-3.R'].tail)/2
+    left=rig.pose.bones['finger3-1.L'].head
+    for name,position,target_point in [('峨嵋剑修_握剑',grip+Vector((-.12,-.42,.23)),grip),
+                                       ('峨嵋剑修_手背',left+Vector((.38,.04,.27)),left),
+                                       ('峨嵋剑修_云履',(.75,-1.1,.44),(.10,-.04,.15))]:
+        new=bpy.data.scenes.new(name)
+        bpy.context.window.scene=new
+        scene_settings(new)
+        new.render.resolution_x=960
+        new.render.resolution_y=960
+        new.collection.children.link(floor)
+        camera(name+'_相机',position,target_point,70)
+        light(name+'_主光',(-2,-3,4),450,(1,.9,.8),2)
+        light(name+'_补光',(2,2,3),350,(.7,.8,1),2)
+    bpy.context.window.scene=scene
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type=='VIEW_3D':

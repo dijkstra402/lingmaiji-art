@@ -41,18 +41,21 @@
 
 头脸保留连续拓扑与原始 UV，增加收细眉形、侧扫前发、长发、上下各 16 颗牙齿、牙龈和舌部。眼睑、眉部与嘴角复用固定版本 CC0 面部姿态，提供眨眼、微笑、凝神三种表情，连同八种基础动作一并保存在源文件和游戏导出中。
 
+手部保留连续人体原有的甲床、UV 和权重，分别绘制十指自然甲色、半月与游离缘，移除叠放甲片；右手握姿按实际掌面和指腹接触调校。青黛云履包含开放靴口、朝内衬层、独立纳底、侧襟、缉边、针脚和卷云绣，仍使用原有脚踝关节和共享材质。
+
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_head.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_tailoring.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_limbs.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- emei-front
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_exports.py
 ```
 
-预览支持 `emei-front`、`emei-back`、`emei-detail`、`emei-hem`、`emei-pose` 和 `emei-sword`。直接编辑使用“峨嵋剑修_编辑”与“云岫剑_编辑”场景。角色 GLB 位于 `assets/runtime/characters`；原点在剑格中心、剑尖朝正 Z 的独立武器位于 `assets/runtime/weapons`。
+预览支持 `emei-front`、`emei-back`、`emei-detail`、`emei-hem`、`emei-pose`、`emei-sword`，以及手背、握剑、云履近景 `emei-hand`、`emei-grip`、`emei-boots`。直接编辑使用“峨嵋剑修_编辑”与“云岫剑_编辑”场景。角色 GLB 位于 `assets/runtime/characters`；原点在剑格中心、剑尖朝正 Z 的独立武器位于 `assets/runtime/weapons`。
 
 头脸预览支持 `emei-face`、`emei-profile`、`emei-blink`、`emei-smile`、`emei-focus`。使用 `hair_tail0` 至 `hair_tail2` 调整后发，使用 `hair_fringe0.L/R` 与 `hair_fringe1.L/R` 调整前发。发束已经绑定并检查变形，实时物理仍需游戏端配置。
 
@@ -60,7 +63,7 @@
 
 ### 运行时距离层级与 Unity
 
-角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。三级网格约为 20.3 万、10 万、4.3 万三角面，每级合为一个蒙皮网格；仍分别有 19、19、16 个材质分段，不能把一个网格误认为一次绘制。近景保留原有细节，只清理零面积面；中远景逐级减少细丝和口腔内件，并保留贴近叠放的衣片，避免露出内层。皮肤绘色烘焙为 1024 像素底色，源文件保留原始顶点绘色。墨发增加 512 像素方向底色、切线法线与裁切发际；云肩门徽逐段贴合实际外层，避免长线穿过弧面。
+角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。三级网格约为 25.9 万、12.5 万、5.2 万三角面，每级合为一个蒙皮网格；仍分别有 18、18、15 个材质分段，不能把一个网格误认为一次绘制。近景保留原有细节，只清理无效面；中远景逐级减少细丝和口腔内件，并保留贴近叠放的衣片，避免露出内层。皮肤绘色烘焙为 1024 像素底色，源文件保留原始顶点绘色。墨发增加 512 像素方向底色、切线法线与裁切发际；云肩门徽逐段贴合实际外层，避免长线穿过弧面。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py -- --format fbx

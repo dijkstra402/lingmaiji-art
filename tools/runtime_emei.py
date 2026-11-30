@@ -98,6 +98,7 @@ def prepare_runtime(c,rig):
         bmesh.ops.delete(bm,geom=[face for face in bm.faces if face.calc_area()==0],context='FACES')
         bm.to_mesh(obj.data)
         bm.free()
+        obj.data.validate(clean_customdata=False)
         modifier=obj.modifiers.new('骨骼蒙皮','ARMATURE')
         modifier.object=rig
         modifier.use_deform_preserve_volume=False

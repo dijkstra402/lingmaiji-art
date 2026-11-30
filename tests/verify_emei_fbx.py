@@ -40,9 +40,11 @@ for obj in meshes:
         assert abs(sum(weights)-1)<.0002,'FBX 权重未归一化'
     evaluated=obj.evaluated_get(graph)
     points=[obj.matrix_world@v.co for v in evaluated.data.vertices]
-    height=max(p.z for p in points)-min(p.z for p in points)
-    assert 1.95<height<1.97,'FBX 米制尺寸或坐标方向错误'
+    skin_slot=next(i for i,m in enumerate(obj.data.materials) if m.name=='剑修_皮肤')
+    skin_ids={i for p in obj.data.polygons if p.material_index==skin_slot for i in p.vertices}
+    assert 1.815<max(points[i].z for i in skin_ids)<1.825,'FBX 人体米制尺寸或坐标方向错误'
     assert abs(min(p.z for p in points))<.001,'FBX 脚底没有位于地面'
+assert triangles==spec['triangles'],'FBX 实际三角面与材质描述不一致'
 rig.animation_data_create()
 action=next(a for a in bpy.data.actions if '关节检查' in a.name)
 rig.animation_data.action=action

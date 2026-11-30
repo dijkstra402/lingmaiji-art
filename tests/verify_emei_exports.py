@@ -48,7 +48,8 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
             primitives=data['meshes'][node['mesh']]['primitives']
             triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
-        assert triangles[0]==202604,'近景层级丢失精细发束、肩袖或没有清除零面积面'
+        assert triangles[0]==259316,'近景层级丢失精细发束、肩袖、鞋履或没有清除零面积面'
+        assert triangles==json.loads((ROOT/'catalogs/emei.json').read_text())['运行时']['层级三角面'],'GLB 实际网格与目录记录不一致'
         assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'
         assert next(m for m in data['materials'] if m['name']=='棕色眼球_CC0')['alphaMode']=='BLEND','眼球透明材质丢失'
