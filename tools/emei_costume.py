@@ -2,7 +2,6 @@
 import math
 
 import bpy
-import bmesh
 import numpy as np
 from mathutils import Vector
 from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
@@ -11,6 +10,7 @@ from geometry import Surface,box,ellipsoid,stroke,tube,vertical_profile
 from human_topology import bind_surface,normalized,surface_projector
 from emei_tailoring import tailor_sleeves
 from emei_footwear import make_boots
+from emei_drape import drape_coat,prepare_coat
 
 
 def add_costume_bones(rig):
@@ -86,11 +86,8 @@ def dress(c,rig,mats):
             obj.name=obj.name.replace('训练服_','守脉袍_')
     tailor_sleeves(c,rig,mats,tree)
     coat=next(o for o in c.objects if o.name.startswith('守脉袍_交领上衣'))
-    bm=bmesh.new()
-    bm.from_mesh(coat.data)
-    bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=(0,0,.985),plane_no=(0,0,1),clear_inner=True,dist=.00001)
-    bm.to_mesh(coat.data)
-    bm.free()
+    prepare_coat(coat,rig)
+    drape_coat(coat)
     coat.vertex_groups.clear()
     # 覆在肩外的躯干衣片不能被上臂直接拉入抬臂动作。
     torso_weights=[]

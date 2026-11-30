@@ -55,6 +55,7 @@
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_fabrics.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_tailoring.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_drape.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_limbs.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_bracers.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- emei-front
@@ -74,6 +75,8 @@
 
 底发保留实心承托，外层发际在边缘加密后渐隐；前发和鬓发使用同图另一分区的侧缘裁切。发根为闭合发量，束发绦采用约六毫米宽的开放薄环，随 `hair_tail0` 转动；其余发束关节与原有动画保持一致。
 
+胸腰衣褶通过 Blender 原生 Cloth 离线塑形，领肩、交领和腰口固定，腋侧另留活动余量；交领、绣线和腰带重新贴合塑形后的衣面。源文件重放 `assets/sculpts/峨嵋上衣塑形.npz`，不保留模拟缓存或运行时布料求解。改动原始成男裁片后，先运行 `tools/sculpt_emei_coat.py` 重新塑形，再运行 `tools/build_emei.py`；基础签名不一致时制作脚本会明确拒绝沿用旧数据。
+
 当前仅制作成男外观，仍需人物定型、其他体型和布料物理。骨骼动作与抽样穿插检查均在本地运行，不能代替最终美术验收。
 
 ### 运行时距离层级与 Unity
@@ -89,7 +92,7 @@ python3 tools/preview_unity.py
 
 FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor/LingMaiJiImport.cs` 放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留方向法线、发际裁切、眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。当前骨架增加两根袖肘辅助骨，使用 Blender 标准局部半角旋转约束维持体积，导出时逐帧烘焙；旧角色包需要整包重新生成，旧动作不能单独替换新骨架。袖筒两端开放，包含向内厚度与独立内衬；袖缘与缉线跟随同一袖圈权重。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。当前材质说明使用 `alphaMode` 区分不透明、裁切和混合；旧导出包需用当前脚本重新生成完整目录，不能只替换导入器。
 
-本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级及挥剑、屈肘、侧脸等近景，共十一个视角。织物另做近景与法线开关对照，证明图片参与实际着色。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
+本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级及挥剑、屈肘、侧脸和胸腰衣褶等近景，共十二个视角。织物另做近景与法线开关对照，证明图片参与实际着色。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
 
 ## 完整范围
 
