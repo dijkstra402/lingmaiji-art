@@ -350,7 +350,7 @@ def main():
             target=rig.data.bones['wrist.L'].tail_local
             camera(name+'_相机',target+Vector((.35,-.65 if name=='手部近景' else .65,.23)),target,68)
         if name not in ['手部近景','手背近景']:
-            camera(name+'_相机',(eye.x+.4,eye.y-1.1,eye.z+.03),eye+Vector((0,0,-.03)),80)
+            camera(name+'_相机',(eye.x+.4,eye.y-1.1,eye.z+.06),eye+Vector((0,0,.02)),76)
     for c,rig in bodies:
         scene=bpy.data.scenes.new('编辑'+c['名称'])
         bpy.context.window.scene=scene

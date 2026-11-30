@@ -12,7 +12,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
-from geometry import Surface, collection, ellipsoid, ribbon, tube, vertical_profile
+from geometry import Surface, collection
+from hair import make_hair
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -91,7 +92,7 @@ def morph(files,base,sex,young,height,body_faces):
     return vertices,converted,ground,scale
 
 
-def rig_from_data(key,target,definition,vertices,height):
+def rig_from_data(key,target,definition,vertices):
     points={name:Vector(vertices[indices].mean(axis=0)) for name,indices in definition['joints'].items()}
     data=bpy.data.armatures.new(key+'_Skeleton')
     rig=bpy.data.objects.new(key+'_Rig',data)
@@ -200,7 +201,7 @@ def make_body(key,label,sex,young,height,mats,data,parent):
     c['类型']='四体型角色基础'
     c['状态']='待美术与关节验收'
     c['人体数据许可']='CC0 1.0'
-    rig,points=rig_from_data(key,c,definition,vertices,height)
+    rig,points=rig_from_data(key,c,definition,vertices)
     weights=[normalized(row) if row else {} for row in original_weights]
     body,ids=mesh_from_faces('连续人体_'+label,vertices,faces['body'],uvs,weights,c,mats['skin'],rig)
     body['基础拓扑']='面部与躯干连续网格，非球体拼接'
@@ -216,26 +217,7 @@ def make_body(key,label,sex,young,height,mats,data,parent):
     eye_points,eye_uvs,eye_faces=make_eye_data(files,raw,ground,scale)
     eye_weights=[{'eye.L' if p[0]>0 else 'eye.R':1} for p in eye_points]
     mesh_from_faces('双眼_'+label,eye_points,eye_faces,eye_uvs,eye_weights,c,mats['human_eye'],rig)
-    eye_z=(points['eye.L____head'].z+points['eye.R____head'].z)/2
-    eye_y=(points['eye.L____head'].y+points['eye.R____head'].y)/2
-    scalp=Surface()
-    center=Vector((0,eye_y+.055*height/1.82,eye_z+.02*height/1.82))
-    n,m=64,22
-    for j in range(m+1):
-        for i in range(n):
-            theta=math.tau*i/n
-            maximum=1.45+.8*max(0,math.sin(theta))**4-.35*max(0,-math.sin(theta))
-            phi=.003+maximum*j/m
-            direction=Vector((math.cos(theta)*math.sin(phi),math.sin(theta)*math.sin(phi),math.cos(phi)))
-            point,normal,index,distance=tree.ray_cast(center,direction,.4*height/1.82)
-            scalp.vertex(point+normal*.003,{'head':1},(i/n,j/m))
-    scalp.faces=[(j*n+i,(j+1)*n+i,(j+1)*n+(i+1)%n,j*n+(i+1)%n) for j in range(m) for i in range(n)]
-    scalp.build('发髻底发_'+label,c,mats['hair'],rig)
-    crown_z=max(v[2] for v in vertices[ids])+height*.025
-    ellipsoid('束发髻_'+label,(0,eye_y+.055,crown_z),(.040,.035,.045),mats['hair'],c,rig,'head')
-    tube('束发玉簪_'+label,[(-.07,eye_y+.055,crown_z),(.07,eye_y+.055,crown_z)],[.004,.004],mats['jade'],c,rig,lambda j,a:{'head':1},12)
-    tube('发髻束环_'+label,[(.042*math.cos(t),eye_y+.055+.037*math.sin(t),crown_z-.018)
-                           for t in [j*math.tau/40 for j in range(41)]],[.002]*41,mats['gold'],c,rig,lambda j,a:{'head':1},8)
+    make_hair(label,c,rig,tree,height,mats)
     brow=Surface()
     s=height/1.82
     for sign,side in [(1,'L'),(-1,'R')]:

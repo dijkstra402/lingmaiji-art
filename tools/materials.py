@@ -9,7 +9,7 @@ def create_materials():
     palette = {
         'skin': ((.57,.32,.21), .53, 0),
         'lips': ((.29,.075,.065), .55, 0),
-        'hair': ((.013,.021,.025), .42, 0),
+        'hair': ((.009,.008,.006), .54, 0),
         'ivory': ((.75,.70,.54), .7, 0),
         'jade_cloth': ((.025,.19,.18), .64, 0),
         'blue_cloth': ((.035,.085,.15), .65, 0),
@@ -45,6 +45,8 @@ def create_materials():
         shader.inputs['Base Color'].default_value = (*color, 1)
         shader.inputs['Roughness'].default_value = roughness
         shader.inputs['Metallic'].default_value = metallic
+        if key=='hair':
+            shader.inputs['Specular IOR Level'].default_value=.3
         if key in ['skin','hair','ivory','jade_cloth','blue_cloth','violet','saffron','stone','stone_light','wood','wood_light','plaster','bamboo','leaf','moss','earth']:
             y,x=np.mgrid[0:256,0:256]/256
             rng=np.random.default_rng(list(palette).index(key))

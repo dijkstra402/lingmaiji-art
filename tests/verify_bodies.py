@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Quaternion,Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
@@ -30,6 +31,11 @@ for key,label,sex,young,height in PROFILES:
     assert len(body.data.color_attributes)==1,'缺少面部艺术色'
     assert abs(max(v.co.z for v in body.data.vertices)-height)<.0001,'体型高度与配表不一致'
     assert len([a for a in bpy.data.actions if a.name.startswith(rig.name+'_')])==8,'缺少基础动作'
+    body.data.calc_loop_triangles()
+    body_tree=BVHTree.FromPolygons([v.co for v in body.data.vertices],[tuple(tri.vertices) for tri in body.data.loop_triangles],all_triangles=True)
+    hair=next(o for o in c.objects if o.name.startswith('分层束发_梳理发束_'))
+    clearance=max(body_tree.find_nearest(v.co)[3] for v in hair.data.vertices)
+    assert clearance<.003*height/1.82,'发束离开头皮过高，近景会出现硬壳棱纹'
     nails=next(o for o in c.objects if o.name.startswith('指甲曲面_'))
     for polygon in nails.data.polygons:
         owner=nails.data.attributes['指甲归属'].data[polygon.index].value
@@ -73,6 +79,18 @@ for key,label,sex,young,height in PROFILES:
         movements[name]=round(distance,5)
     for mod in masks:
         mod.show_viewport=True
+    rotate_world(rig,'head',(0,0,1),math.radians(35))
+    bpy.context.view_layer.update()
+    evaluated=hair.evaluated_get(depsgraph)
+    hair_mesh=evaluated.to_mesh()
+    actual=np.array([v.co[:] for v in hair_mesh.vertices])
+    transform=rig.pose.bones['head'].matrix@rig.data.bones['head'].matrix_local.inverted()
+    expected=np.array([(transform@v.co)[:] for v in hair.data.vertices])
+    hair_error=float(np.max(np.linalg.norm(actual-expected,axis=1)))
+    assert hair_error<.00001,'头部转动时发束没有完整跟随头骨'
+    evaluated.to_mesh_clear()
+    rig.pose.bones['head'].rotation_quaternion=(1,0,0,0)
+    bpy.context.view_layer.update()
     loops={}
     for label_action in ['站立','行走','奔跑','挥剑','受击','握拳','倒地']:
         rig.animation_data_clear()
@@ -108,7 +126,8 @@ for key,label,sex,young,height in PROFILES:
         bone.location=(0,0,0)
     scene.frame_set(1)
     reports.append({'体型':label,'身高米':height,'骨骼数':164,'身体顶点数':len(body.data.vertices),
-                    '动作数量':8,'关节最大位移米':movements,'动作循环与地面检查':loops,'检查结果':'通过'})
+                    '动作数量':8,'关节最大位移米':movements,'发束最大贴合间距米':round(clearance,6),
+                    '转头发束跟随误差米':round(hair_error,8),'动作循环与地面检查':loops,'检查结果':'通过'})
 assert np.sqrt(np.mean((shapes[0]-shapes[1])**2))>.004,'男女体型仅进行了等比缩放'
 assert np.sqrt(np.mean((shapes[0]-shapes[2])**2))>.003,'少年体型缺少实际比例变化'
 (ROOT/'docs/四体型检查.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2)+'\n')
