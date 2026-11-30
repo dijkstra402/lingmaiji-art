@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 import bpy
-import numpy as np
 from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -13,6 +12,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 from build_bodies import rotate_world
 from build_library import camera,instance,light,scene_settings
 from emei_costume import add_costume_bones,dress
+from emei_fabrics import fit_fabric_uv,make_fabrics
 from emei_head import add_expressions,refine_head
 from emei_hands import grip_rotations,refine_hands
 from emei_skin import refine_skin
@@ -92,18 +92,7 @@ def main():
     rig.name=c.name+'_Rig'
     add_costume_bones(rig)
     mats={key:bpy.data.materials[key] for key in ['ivory','jade_cloth','blue_cloth','gold','jade','leather','hair','eyebrow']}
-    for key,label,color in [('moon_silk','峨嵋_月白绢',(.68,.72,.70)),('mountain_blue','峨嵋_青黛绫',(.025,.12,.145)),('ink_cloth','峨嵋_墨青内衫',(.018,.035,.045))]:
-        mat=mats['ivory'].copy()
-        mat.name=label
-        texture=next(n for n in mat.node_tree.nodes if n.type=='TEX_IMAGE')
-        pixels=np.array(texture.image.pixels[:],dtype=np.float32).reshape(256,256,4)
-        grain=1+(pixels[:,:,0]/float(np.mean(pixels[:,:,0]))-1)*.28
-        pixels[:,:,:3]=np.clip(np.array(color)[None,None,:]**(1/2.2)*grain[:,:,None],0,1)
-        image=bpy.data.images.new(label+'_织理',256,256,alpha=False)
-        image.pixels.foreach_set(pixels.ravel())
-        image.pack()
-        texture.image=image
-        mats[key]=mat
+    make_fabrics(mats)
     for key,color,roughness in [('steel',(.48,.57,.59),.24),('silver',(.38,.43,.44),.32)]:
         mat=bpy.data.materials.new('峨嵋_'+key)
         mat.use_nodes=True
@@ -113,6 +102,7 @@ def main():
         shader.inputs['Roughness'].default_value=roughness
         mats[key]=mat
     dress(c,rig,mats)
+    fit_fabric_uv(c,mats)
     under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
     under.vertex_groups['服装可见区域'].add([v.index for v in under.data.vertices if .285<v.co.z<1.0],1,'REPLACE')
     refine_head(c,rig,mats)

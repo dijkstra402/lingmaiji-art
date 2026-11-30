@@ -108,7 +108,7 @@ public static class VerifyEmei
             }
             if (record.normalTexture.Length > 0)
             {
-                Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP"), "Unity 没有启用方向发丝法线");
+                Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP"), "Unity 没有启用切线空间法线");
                 Assert.IsNotNull(material.GetTexture("_BumpMap"), "Unity 法线贴图缺失");
                 Assert.AreApproximatelyEqual(record.normalScale, material.GetFloat("_BumpScale"), "Unity 法线强度错误");
                 var normalImporter = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(material.GetTexture("_BumpMap")));
@@ -175,7 +175,8 @@ public static class VerifyEmei
         // 新建 URP 管线的首个渲染请求用于初始化，验收从下一帧开始。
         lod.ForceLOD(0);
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
-        for (var view = 0; view < 7; view++)
+        var fabricDifference = 0f;
+        for (var view = 0; view < 8; view++)
         {
             var level = view < 3 ? view : 0;
             if (view == 3)
@@ -201,13 +202,21 @@ public static class VerifyEmei
                 camera.transform.position = new Vector3(-.75f, .44f, 1.1f);
                 camera.transform.LookAt(new Vector3(-.10f, .15f, .04f));
             }
+            if (view == 7)
+            {
+                var point = (meshes[0].bones.Single(b => b.name == "upperarm01.L").position + meshes[0].bones.Single(b => b.name == "lowerarm01.L").position) / 2 + new Vector3(0, 0, .075f);
+                camera.nearClipPlane = .01f;
+                camera.fieldOfView = 26;
+                camera.transform.position = point + new Vector3(0, .015f, .22f);
+                camera.transform.LookAt(point);
+            }
             lod.ForceLOD(level);
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
-            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg" }[view - 3]), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg", "emei-unity-fabric.jpg" }[view - 3]), image.EncodeToJPG(88));
             Assert.IsTrue(image.GetPixels().Count(c => c.r > .2f && c.g > .2f && c.b > .2f) > 10000, "本地渲染没有显示角色");
             if (view < 3)
             {
@@ -218,13 +227,27 @@ public static class VerifyEmei
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > c.g * 1.05f && c.g > .25f) > 10000, "头脸或手部近景没有正确显示肤色");
             if (view == 6)
                 Assert.IsTrue(image.GetPixels().Count(c => c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 10000, "云履近景没有显示青黛织物");
+            if (view == 7)
+            {
+                var normalPixels = image.GetPixels();
+                var fabrics = new[] { "峨嵋_月白绢", "峨嵋_青黛绫", "峨嵋_墨青内衫" }.Select(name => AssetDatabase.LoadAssetAtPath<Material>(LingMaiJiImport.Folder + "/材质/" + name + ".mat")).ToArray();
+                foreach (var material in fabrics)
+                    material.DisableKeyword("_NORMALMAP");
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                fabricDifference = image.GetPixels().Select((color, i) => Mathf.Abs(color.r - normalPixels[i].r) + Mathf.Abs(color.g - normalPixels[i].g) + Mathf.Abs(color.b - normalPixels[i].b)).Average();
+                foreach (var material in fabrics)
+                    material.EnableKeyword("_NORMALMAP");
+                Assert.IsTrue(fabricDifference > .0001f && fabricDifference < .1f, "织物法线没有参与实际着色或对照渲染异常");
+            }
             UnityEngine.Object.DestroyImmediate(image);
         }
         lod.ForceLOD(-1);
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"独立动作\": 11,\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
+        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, "峨嵋Unity检查.json"), report);
         Debug.Log("Unity 本地回读、材质、距离层级、动作变形与静音渲染检查通过。");
     }

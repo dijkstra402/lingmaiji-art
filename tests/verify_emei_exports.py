@@ -37,6 +37,16 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         skin=next(m for m in data['materials'] if m['name']=='剑修_皮肤')
         hair=next(m for m in data['materials'] if m['name']=='hair')
         assert 'normalTexture' in hair,'游戏文件丢失方向发纹法线'
+        fabric_images=[]
+        for name,roughness,strength in [('峨嵋_月白绢',.48,.38),('峨嵋_青黛绫',.62,.50),('峨嵋_墨青内衫',.76,.58)]:
+            fabric=next(m for m in data['materials'] if m['name']==name)
+            assert abs(fabric['pbrMetallicRoughness']['roughnessFactor']-roughness)<.00001,'游戏端丢失织物粗糙度差异'
+            assert 'normalTexture' in fabric and abs(fabric['normalTexture']['scale']-strength)<.00001,'游戏端丢失织物法线与强度'
+            texture=data['textures'][fabric['normalTexture']['index']]
+            sampler=data['samplers'][texture['sampler']]
+            assert sampler.get('wrapS',10497)==10497 and sampler.get('wrapT',10497)==10497,'织物纹理没有重复采样'
+            fabric_images.append(texture['source'])
+        assert fabric_images[0]==fabric_images[2] and fabric_images[0]!=fabric_images[1],'游戏包没有共享平纹法线或混淆了组织'
         feather=next(m for m in data['materials'] if m['name']=='墨发_发际绒层')
         assert feather['alphaMode']=='MASK' and feather.get('alphaCutoff',.5)==.5,'发际裁切模式丢失'
         eyebrow=next(m for m in data['materials'] if m['name']=='eyebrow')

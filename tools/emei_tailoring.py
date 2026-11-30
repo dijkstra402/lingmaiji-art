@@ -66,6 +66,14 @@ def tailor_sleeves(c,rig,mats,project,skin_tree):
                 sleeve.vertex(p,weights(t,p),(k/64,t))
         sleeve.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(40) for k in range(64)]
         obj=sleeve.build('守脉袍_宽袖.'+side,c,mats['moon_silk'],rig)
+        lengths=[[0] for k in range(64)]
+        for j in range(1,41):
+            for k in range(64):
+                lengths[k].append(lengths[k][-1]+(obj.data.vertices[j*64+k].co-obj.data.vertices[(j-1)*64+k].co).length)
+        uv=obj.data.uv_layers.active.data
+        for loop in obj.data.loops:
+            j,k=divmod(loop.vertex_index,64)
+            uv[loop.index].uv.y=lengths[k][j]/lengths[k][-1]
         obj.data.materials.append(mats['ink_cloth'])
         obj['部位']='上衣'
         obj['袖口结构']='开放袖口与独立内衬，无端面封盖'

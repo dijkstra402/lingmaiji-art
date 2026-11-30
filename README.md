@@ -52,6 +52,7 @@
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_head.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_skin.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_fabrics.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_tailoring.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_limbs.py
@@ -66,6 +67,8 @@
 头脸预览支持 `emei-face`、`emei-profile`、`emei-blink`、`emei-smile`、`emei-focus`。使用 `hair_tail0` 至 `hair_tail2` 调整后发，使用 `hair_fringe0.L/R` 与 `hair_fringe1.L/R` 调整前发。发束已经绑定并检查变形，实时物理仍需游戏端配置。
 
 内袖末段贴合人体，使用“内袖在护腕内收口”修改器和“内袖收口”组平滑裁切，袖口藏在护腕内。该组只控制显示，不参与骨骼权重；关闭修改器可编辑完整内衫，原有躯干和裤腿遮挡规则独立保留。
+
+月白绢和内衫共用平纹法线，青黛绫使用斜纹法线，均为可导出的 512 像素图片，并区分三种粗糙度。布料首套 UV 按实际尺寸调整经纬密度，袖面纵向采用实际弧长，闭合环缝保持完整重复周期；人体皮肤原始 UV 保留。修改裁片尺寸后需要重新运行制作脚本，避免沿用旧织纹密度。
 
 当前仅制作成男外观，仍需人物定型、其他体型和布料物理。骨骼动作与抽样穿插检查均在本地运行，不能代替最终美术验收。
 
@@ -82,7 +85,7 @@ python3 tools/preview_unity.py
 
 FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor/LingMaiJiImport.cs` 放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留方向法线、发际裁切、眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。当前骨架增加两根袖肘辅助骨，使用 Blender 标准局部半角旋转约束维持体积，导出时逐帧烘焙；旧角色包需要整包重新生成，旧动作不能单独替换新骨架。袖筒两端开放，包含向内厚度与独立内衬；袖缘与缉线跟随同一袖圈权重。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。当前材质说明使用 `alphaMode` 区分不透明、裁切和混合；旧导出包需用当前脚本重新生成完整目录，不能只替换导入器。
 
-本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
+本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级。织物另做近景与法线开关对照，证明图片参与实际着色。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
 
 ## 完整范围
 
