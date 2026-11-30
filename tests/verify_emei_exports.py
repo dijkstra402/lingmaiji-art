@@ -32,34 +32,58 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         assert len(data['skins'][0]['joints'])==185,'角色导出缺少完整关节'
         assert len(data.get('animations',[]))==11,'角色导出缺少基础动作或三种表情'
         assert all(any(label in a['name'] for a in data['animations']) for label in ['眨眼','微笑','凝神']),'表情动作名称与交付不一致'
-        assert any('COLOR_0' in p['attributes'] for m in data['meshes'] for p in m['primitives']),'角色面部绘色丢失'
+        skin=next(m for m in data['materials'] if m['name']=='剑修_皮肤')
+        assert 'baseColorTexture' in skin['pbrMetallicRoughness'],'面部绘色没有烘焙为运行时贴图'
+        assert len(nodes)==3 and len(data['scenes'])==3,'三级距离网格或场景缺失'
+        assert len(data['skins'])==1 and all(n['skin']==0 for n in nodes),'三级网格没有共享同一骨架'
+        assert data['scene']==0,'默认展示场景不是近景模型'
+        triangles=[]
+        for level,node in enumerate(nodes):
+            scene=data['scenes'][level]
+            assert sum('mesh' in data['nodes'][i] for i in scene['nodes'])==1,'距离场景同时叠加多个模型'
+            assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
+            primitives=data['meshes'][node['mesh']]['primitives']
+            triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
+        assert triangles[0]==154536,'近景层级丢失原有精细几何或没有清除零面积面'
+        assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'
         assert next(m for m in data['materials'] if m['name']=='棕色眼球_CC0')['alphaMode']=='BLEND','眼球透明材质丢失'
         for node in nodes:
             obj=bpy.data.objects[node['name']]
             assert any(m.type=='ARMATURE' for m in obj.modifiers),'回读后骨骼绑定丢失'
+            obj.data.calc_loop_triangles()
+            assert all(t.area>0 for t in obj.data.loop_triangles),'游戏网格含零面积三角面'
             for vertex in obj.data.vertices:
                 assert 1<=len(vertex.groups)<=4,'回读蒙皮影响超出预算'
                 assert abs(sum(g.weight for g in vertex.groups)-1)<.0002,'回读权重未归一化'
         rig=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
-        body=next(o for o in bpy.context.scene.objects if o.name.startswith('连续人体_'))
+        scene=bpy.data.scenes.new('三级蒙皮回读检查')
+        scene.collection.objects.link(rig)
+        for node in nodes:
+            scene.collection.objects.link(bpy.data.objects[node['name']])
+        bpy.context.window.scene=scene
         graph=bpy.context.evaluated_depsgraph_get()
         expression_deltas={}
-        for label in ['眨眼','微笑','凝神']:
-            action=next(a for a in bpy.data.actions if label in a.name)
-            rig.animation_data.action=action
-            rig.animation_data.action_slot=action.slots[0]
-            coordinates=[]
-            for frame in [action.frame_range[0],sum(action.frame_range)/2,action.frame_range[1]]:
-                bpy.context.scene.frame_set(round(frame))
-                evaluated=body.evaluated_get(graph)
-                mesh=evaluated.to_mesh()
-                coordinates.append(np.array([v.co[:] for v in mesh.vertices]))
-                evaluated.to_mesh_clear()
-            delta=float(np.max(np.linalg.norm(coordinates[1]-coordinates[0],axis=1)))
-            assert delta>.0005,'回读后'+label+'没有驱动面部网格'
-            assert np.max(np.abs(coordinates[2]-coordinates[0]))<.00001,'回读后'+label+'没有恢复中性表情'
-            expression_deltas[label]=round(delta,6)
+        for level,node in enumerate(nodes):
+            body=bpy.data.objects[node['name']]
+            skin_slot=next(i for i,m in enumerate(body.data.materials) if m.name=='剑修_皮肤')
+            face=sorted({i for p in body.data.polygons if p.material_index==skin_slot for i in p.vertices if body.data.vertices[i].co.z>1.6})
+            assert len(face)>100,'距离模型缺少可变形的面部皮肤'
+            for label in ['眨眼','微笑','凝神']:
+                action=next(a for a in bpy.data.actions if label in a.name)
+                rig.animation_data.action=action
+                rig.animation_data.action_slot=action.slots[0]
+                coordinates=[]
+                for frame in [action.frame_range[0],sum(action.frame_range)/2,action.frame_range[1]]:
+                    bpy.context.scene.frame_set(round(frame))
+                    evaluated=body.evaluated_get(graph)
+                    mesh=evaluated.to_mesh()
+                    coordinates.append(np.array([mesh.vertices[i].co[:] for i in face]))
+                    evaluated.to_mesh_clear()
+                delta=float(np.max(np.linalg.norm(coordinates[1]-coordinates[0],axis=1)))
+                assert delta>.0005,'LOD'+str(level)+'回读后'+label+'没有驱动面部网格'
+                assert np.max(np.abs(coordinates[2]-coordinates[0]))<.00001,'回读后'+label+'没有恢复中性表情'
+                expression_deltas['LOD'+str(level)+'_'+label]=round(delta,6)
     if not skinned:
         assert all(n['name'].startswith('云岫剑_') for n in nodes),'独立武器导出混入了角色网格'
         assert not data.get('skins') and not data.get('animations'),'独立武器混入了角色骨架或动作'
@@ -68,5 +92,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
     reports.append({'文件':relative,'大小字节':len(raw),'回读网格数':len(nodes),'浮点数据':'全部有限','检查结果':'通过'})
     if skinned:
         reports[-1]['表情回读位移米']=expression_deltas
+        reports[-1]['三级三角面']=triangles
+        reports[-1]['材质分段']=[len(m['primitives']) for m in data['meshes']]
 (ROOT/'docs/峨嵋导出检查.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2)+'\n')
 print('峨嵋角色蒙皮、十一种动作与表情、独立长剑实际回读检查通过。')

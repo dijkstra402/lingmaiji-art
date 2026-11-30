@@ -1,0 +1,150 @@
+"""在导出进程内整理三级网格，不写回可编辑源文件。"""
+import json
+import struct
+from pathlib import Path
+
+import bmesh
+import bpy
+
+
+def prepare_runtime(c,rig):
+    rig.animation_data_clear()
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()
+    bpy.context.view_layer.update()
+    meshes=[o for o in c.objects if o.type=='MESH']
+    for obj in meshes:
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active=obj
+        for modifier in list(obj.modifiers):
+            if modifier.type=='ARMATURE':
+                obj.modifiers.remove(modifier)
+        for modifier in list(obj.modifiers):
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        for group in list(obj.vertex_groups):
+            if group.name not in rig.data.bones:
+                obj.vertex_groups.remove(group)
+
+    body=next(o for o in meshes if o.name.startswith('连续人体_'))
+    material=body.data.materials[0]
+    shader=material.node_tree.nodes.get('Principled BSDF')
+    image=bpy.data.images.new('剑修_皮肤底色',1024,1024,alpha=False)
+    texture=material.node_tree.nodes.new('ShaderNodeTexImage')
+    texture.image=image
+    material.node_tree.nodes.active=texture
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active=body
+    scene=bpy.context.scene
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=1
+    scene.render.bake.use_pass_direct=False
+    scene.render.bake.use_pass_indirect=False
+    scene.render.bake.use_pass_color=True
+    scene.render.bake.margin=8
+    bpy.ops.object.bake(type='DIFFUSE')
+    material.node_tree.links.new(texture.outputs['Color'],shader.inputs['Base Color'])
+    material.name='剑修_皮肤'
+    image.file_format='PNG'
+    image.pack()
+    for obj in meshes:
+        # 合并时缺失的颜色属性会补黑，运行时全部使用烘焙底色。
+        for attribute in list(obj.data.color_attributes):
+            obj.data.color_attributes.remove(attribute)
+
+    levels=[]
+    for level in range(3):
+        parts=[]
+        for source in meshes:
+            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝')):
+                continue
+            if level==2 and source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹')):
+                continue
+            obj=source.copy()
+            obj.data=source.data.copy()
+            c.objects.link(obj)
+            parts.append(obj)
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active=obj
+            protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色'))
+            layered=source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲'))
+            ratio=1 if level==0 or layered or (level==1 and protected) else .45 if level==1 else .35 if protected else .18
+            if ratio<1 and len(obj.data.vertices)>64:
+                modifier=obj.modifiers.new('距离减面','DECIMATE')
+                modifier.ratio=ratio
+                modifier.use_collapse_triangulate=True
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
+            for vertex in obj.data.vertices:
+                weights=sorted([(g.group,g.weight) for g in vertex.groups if g.weight>0],key=lambda pair:pair[1],reverse=True)
+                total=sum(weight for _,weight in weights[:4])
+                for index,_ in weights[4:]:
+                    obj.vertex_groups[index].remove([vertex.index])
+                for index,weight in weights[:4]:
+                    obj.vertex_groups[index].add([vertex.index],weight/total,'REPLACE')
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in parts:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active=parts[0]
+        bpy.ops.object.join()
+        obj=parts[0]
+        obj.name=c.name+'_LOD'+str(level)
+        obj.parent=rig
+        modifier=obj.modifiers.new('统一三角化','TRIANGULATE')
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        bm=bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.delete(bm,geom=[face for face in bm.faces if face.calc_area()==0],context='FACES')
+        bm.to_mesh(obj.data)
+        bm.free()
+        modifier=obj.modifiers.new('骨骼蒙皮','ARMATURE')
+        modifier.object=rig
+        modifier.use_deform_preserve_volume=False
+        obj.data.calc_loop_triangles()
+        levels.append(obj)
+        print('运行时层级'+str(level)+'：'+str(len(obj.data.loop_triangles))+' 三角面。',flush=True)
+    for obj in meshes:
+        bpy.data.objects.remove(obj,do_unlink=True)
+    return levels
+
+
+def write_fbx_materials(levels,out):
+    (out/'textures').mkdir(exist_ok=True)
+    materials={m.name:m for obj in levels for m in obj.data.materials}
+    images={n.image.name:n.image for mat in materials.values() for n in mat.node_tree.nodes if n.type=='TEX_IMAGE' and n.image}
+    for index,image in enumerate(images.values()):
+        # FBX 按绝对路径去重，程序生成的图片不能共用空路径。
+        image.filepath_raw=str(out/'textures'/f'texture_{index:02}.png')
+        image.file_format='PNG'
+        image.save()
+        image.pack()
+    records=[]
+    for mat in materials.values():
+        shader=mat.node_tree.nodes.get('Principled BSDF')
+        linked=shader.inputs['Base Color'].is_linked
+        texture=shader.inputs['Base Color'].links[0].from_node if linked else None
+        records.append({'name':mat.name,'color':list(shader.inputs['Base Color'].default_value) if not linked else [1,1,1,1],
+                        'texture':Path(texture.image.filepath).name if linked else '',
+                        'metallic':shader.inputs['Metallic'].default_value,'roughness':shader.inputs['Roughness'].default_value,
+                        'transparent':shader.inputs['Alpha'].is_linked})
+    (out/'materials.json').write_text(json.dumps({'materials':records},ensure_ascii=False,indent=2)+'\n')
+
+
+def separate_lod_scenes(path):
+    raw=path.read_bytes()
+    length=struct.unpack_from('<I',raw,12)[0]
+    data=json.loads(raw[20:20+length])
+    nodes=[i for i,n in enumerate(data['nodes']) if 'mesh' in n]
+    assert len(nodes)==3,'导出应只包含三个距离网格'
+    roots=data['scenes'][0]['nodes']
+    for node in data['nodes']:
+        if 'children' in node:
+            node['children']=[i for i in node['children'] if i not in nodes]
+    # 网格局部变换为单位矩阵，解除父子关系后仍使用共享关节的世界空间蒙皮。
+    data['scenes']=[{'name':'峨嵋剑修_LOD'+str(level),'nodes':[i for i in roots if i not in nodes]+[node]} for level,node in enumerate(sorted(nodes,key=lambda i:data['nodes'][i]['name']))]
+    data['scene']=0
+    chunk=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
+    chunk+=b' '*((-len(chunk))%4)
+    binary=raw[20+length:]
+    path.write_bytes(struct.pack('<4sII',b'glTF',2,20+len(chunk)+len(binary))+struct.pack('<I4s',len(chunk),b'JSON')+chunk+binary)
