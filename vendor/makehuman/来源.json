@@ -64,6 +64,18 @@
       "原始字节数": 100882
     },
     {
+      "文件": "face-poseunits.bvh",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/poseunits/face-poseunits.bvh",
+      "SHA256": "42a8e69692e30010371ee6993a6e5d3b468d35065559ec0953c936e31b8d903f",
+      "原始字节数": 310826
+    },
+    {
+      "文件": "face-poseunits.json",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/poseunits/face-poseunits.json",
+      "SHA256": "e7224f76e9610049b79e5f9e8ac2985d1e9a367333395c07537919258cb42cc3",
+      "原始字节数": 1590
+    },
+    {
       "文件": "l-eye-height1-incr.target",
       "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-height1-incr.target",
       "SHA256": "75ce5285db2e3721ae5434c8a9d27669eb632da7e588000a112d34264216de20",

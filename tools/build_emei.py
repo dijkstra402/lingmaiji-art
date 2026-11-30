@@ -13,6 +13,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 from build_bodies import rotate_world
 from build_library import camera,instance,light,scene_settings
 from emei_costume import add_costume_bones,dress
+from emei_head import add_expressions,refine_head
 from emei_weapon import attach_sword,make_scabbard,make_sword,weapon_matrix
 from geometry import box,collection
 
@@ -92,7 +93,7 @@ def main():
     rig=next(o for o in c.objects if o.type=='ARMATURE')
     rig.name=c.name+'_Rig'
     add_costume_bones(rig)
-    mats={key:bpy.data.materials[key] for key in ['ivory','jade_cloth','blue_cloth','gold','jade','leather']}
+    mats={key:bpy.data.materials[key] for key in ['ivory','jade_cloth','blue_cloth','gold','jade','leather','hair','eyebrow']}
     for key,label,color in [('moon_silk','峨嵋_月白绢',(.68,.72,.70)),('mountain_blue','峨嵋_青黛绫',(.025,.12,.145)),('ink_cloth','峨嵋_墨青内衫',(.018,.035,.045))]:
         mat=mats['ivory'].copy()
         mat.name=label
@@ -116,6 +117,7 @@ def main():
     dress(c,rig,mats)
     under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
     under.vertex_groups['服装可见区域'].add([v.index for v in under.data.vertices if .285<v.co.z<1.0],1,'REPLACE')
+    refine_head(c,rig,mats)
     sword=make_sword(library,mats)
     hand=rig.data.bones['weapon_hand.R']
     matrix=weapon_matrix(hand.head_local+(hand.tail_local-hand.head_local).normalized()*.075,hand.tail_local-hand.head_local)
@@ -127,6 +129,7 @@ def main():
         action.use_fake_user=True
     print('守脉袍分层、云山绣纹与云岫剑已制作，正在检查动作裁片。',flush=True)
     secondary_actions(rig,target.actions,scene)
+    expressions=add_expressions(rig,target.actions,scene)
     floor=collection('峨嵋_展示')
     box('展示台',(0,0,-.05),(6,6,.08),mats['leather'],floor,.012)
     instance(c,(0,0,0),target=floor)
@@ -138,7 +141,9 @@ def main():
     light('峨嵋轮廓光',(2,3,4),800,(.55,.76,1),3)
     for name,position,target_point,lens in [('峨嵋剑修_背面',(-2.7,5.5,2.8),(0,0,1.0),82),
                                           ('峨嵋剑修_上身',(1.8,-3.6,1.95),(0,0,1.37),95),
-                                          ('峨嵋剑修_腰绣',(1.4,-3.0,1.1),(0,-.05,.69),100)]:
+                                          ('峨嵋剑修_腰绣',(1.4,-3.0,1.1),(0,-.05,.69),100),
+                                          ('峨嵋剑修_头脸',(.32,-1.1,1.75),(0,-.04,1.72),70),
+                                          ('峨嵋剑修_侧脸',(.95,-.35,1.75),(0,-.02,1.71),70)]:
         new=bpy.data.scenes.new(name)
         bpy.context.window.scene=new
         scene_settings(new)
@@ -169,8 +174,9 @@ def main():
                 area.spaces.active.region_3d.view_perspective='CAMERA'
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/灵脉纪_峨嵋剑修.blend'),compress=True)
     manifest={'角色':c.name,'名称':c['名称'],'骨骼数':len(rig.data.bones),'人体基础':'BODY_AdultMale',
-              '服装':'月白守脉袍','武器':sword.name,'新增关节':'前后袍片、飘带、手部持剑与背鞘挂点',
-              '动作':[a.name.rsplit('_',1)[1] for a in target.actions],
+              '服装':'月白守脉袍','武器':sword.name,'新增关节':'前后袍片、飘带、发束、手部持剑与背鞘挂点',
+              '动作':[a.name.rsplit('_',1)[1] for a in [*target.actions,*expressions]],
+              '头脸':'眉形、口腔、侧扫束发及七处发束关节',
               '部位':['上衣','腰带','下装','鞋','武器'],'状态':'待近景与动作美术验收'}
     (ROOT/'catalogs/emei.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     print('峨嵋成男剑修和独立云岫剑源文件已保存。')

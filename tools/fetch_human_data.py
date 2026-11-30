@@ -18,6 +18,8 @@ FILES={
     'eyes.obj':'makehuman/data/eyes/high-poly/high-poly.obj',
     'eyes.mhclo':'makehuman/data/eyes/high-poly/high-poly.mhclo',
     'brown_eye.png':'makehuman/data/eyes/materials/brown_eye.png',
+    'face-poseunits.bvh':'makehuman/data/poseunits/face-poseunits.bvh',
+    'face-poseunits.json':'makehuman/data/poseunits/face-poseunits.json',
     'LICENSE.md':'LICENSE.md',
     'LICENSE.ASSETS.md':'LICENSE.ASSETS.md',
 }

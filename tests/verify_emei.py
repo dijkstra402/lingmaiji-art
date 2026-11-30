@@ -19,7 +19,7 @@ bpy.context.window.scene=scene
 c=bpy.data.collections['CHR_M01_EM01']
 sword=bpy.data.collections['WPN_SW_EM01']
 rig=next(o for o in c.objects if o.type=='ARMATURE')
-assert len(rig.data.bones)==178,'门派骨架缺少袍片、飘带或武器挂点'
+assert len(rig.data.bones)==185,'门派骨架缺少袍片、发束或武器挂点'
 assert len([o for o in c.objects if o.name.startswith('守脉袍_独立袍片_')])==4,'前后独立袍片不完整'
 assert {'上衣','腰带','下装','鞋','武器'}<={o.get('部位') for o in c.objects},'可编辑服装部位缺失'
 assert rig.data.bones['weapon_hand.R'].parent.name=='wrist.R','持剑挂点未跟随手腕'
@@ -158,4 +158,4 @@ report={'角色':c.name,'骨骼数':len(rig.data.bones),'网格数':len(meshes),
         '裤腿穿插抽样最大深度米':penetrations,'抽样帧':[1,7,13,19,25],
         '独立武器':'不依赖角色且不受角色动作改动','检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋角色检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
-print('峨嵋角色的178骨骼、服装分区、袍片飘带、持剑挂点与八种动作检查通过。')
+print('峨嵋角色的185骨骼、服装分区、袍片飘带、持剑挂点与八种基础动作检查通过。')

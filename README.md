@@ -37,17 +37,22 @@
 
 ## 峨嵋门派外观
 
-`assets/灵脉纪_峨嵋剑修.blend` 保存成男守脉剑修与独立云岫剑。月白守脉袍包含单侧交领、云山织锦、护山剑纹、叠叶肩甲、玉腰牌、独立前后袍片和双飘带。保留 164 根基础骨骼，新增 14 根袍片、飘带和武器挂点骨骼；前后袍骨对应实际髋膝位置。
+`assets/灵脉纪_峨嵋剑修.blend` 保存成男守脉剑修与独立云岫剑。月白守脉袍包含单侧交领、云山织锦、护山剑纹、叠叶肩甲、玉腰牌、独立前后袍片和双飘带。保留 164 根基础骨骼，增加 14 根服装与武器挂点骨骼、7 根发束骨骼，共 185 根；前后袍骨对应实际髋膝位置。
+
+头脸保留连续拓扑与原始 UV，增加收细眉形、侧扫前发、长发、上下各 16 颗牙齿、牙龈和舌部。眼睑、眉部与嘴角复用固定版本 CC0 面部姿态，提供眨眼、微笑、凝神三种表情，连同八种基础动作一并保存在源文件和游戏导出中。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_head.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- emei-front
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_exports.py
 ```
 
 预览支持 `emei-front`、`emei-back`、`emei-detail`、`emei-hem`、`emei-pose` 和 `emei-sword`。直接编辑使用“峨嵋剑修_编辑”与“云岫剑_编辑”场景。角色 GLB 位于 `assets/runtime/characters`；原点在剑格中心、剑尖朝正 Z 的独立武器位于 `assets/runtime/weapons`。
+
+头脸预览支持 `emei-face`、`emei-profile`、`emei-blink`、`emei-smile`、`emei-focus`。使用 `hair_tail0` 至 `hair_tail2` 调整后发，使用 `hair_fringe0.L/R` 与 `hair_fringe1.L/R` 调整前发。发束已经绑定并检查变形，实时物理仍需游戏端配置。
 
 当前仅制作成男外观，仍需人物定型、其他体型、布料物理和 LOD。骨骼动作与抽样穿插检查均在本地运行，不能代替最终美术验收。
 

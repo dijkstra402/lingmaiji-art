@@ -217,7 +217,7 @@ def make_body(key,label,sex,young,height,mats,data,parent):
     eye_points,eye_uvs,eye_faces=make_eye_data(files,raw,ground,scale)
     eye_weights=[{'eye.L' if p[0]>0 else 'eye.R':1} for p in eye_points]
     mesh_from_faces('双眼_'+label,eye_points,eye_faces,eye_uvs,eye_weights,c,mats['human_eye'],rig)
-    make_hair(label,c,rig,tree,height,mats)
+    make_hair(label,c,rig,tree,height,mats,(points['eye.L____head'].y+points['eye.R____head'].y)/2+.055*height/1.82)
     brow=Surface()
     s=height/1.82
     for sign,side in [(1,'L'),(-1,'R')]:

@@ -6,10 +6,10 @@ from mathutils import Vector
 from geometry import Surface,tube
 
 
-def make_hair(label,c,rig,tree,height,mats):
+def make_hair(label,c,rig,tree,height,mats,crown_y):
     s=height/1.82
     eye=rig.data.bones['eye.L'].head_local.lerp(rig.data.bones['eye.R'].head_local,.5)
-    center=eye+Vector((0,.055*s,.02*s))
+    center=Vector((eye.x,crown_y,eye.z+.02*s))
 
     def hairline(theta):
         return 1.45+.8*max(0,math.sin(theta))**4-.35*max(0,-math.sin(theta))+.025*math.sin(theta*3)+.018*math.cos(theta*5)
