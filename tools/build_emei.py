@@ -99,7 +99,7 @@ def main():
         mat.name=label
         texture=next(n for n in mat.node_tree.nodes if n.type=='TEX_IMAGE')
         pixels=np.array(texture.image.pixels[:],dtype=np.float32).reshape(256,256,4)
-        grain=pixels[:,:,0]/float(np.mean(pixels[:,:,0]))
+        grain=1+(pixels[:,:,0]/float(np.mean(pixels[:,:,0]))-1)*.28
         pixels[:,:,:3]=np.clip(np.array(color)[None,None,:]**(1/2.2)*grain[:,:,None],0,1)
         image=bpy.data.images.new(label+'_织理',256,256,alpha=False)
         image.pixels.foreach_set(pixels.ravel())
@@ -172,6 +172,7 @@ def main():
         for area in screen.areas:
             if area.type=='VIEW_3D':
                 area.spaces.active.region_3d.view_perspective='CAMERA'
+    bpy.data.orphans_purge(do_recursive=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/灵脉纪_峨嵋剑修.blend'),compress=True)
     manifest={'角色':c.name,'名称':c['名称'],'骨骼数':len(rig.data.bones),'人体基础':'BODY_AdultMale',
               '服装':'月白守脉袍','武器':sword.name,'新增关节':'前后袍片、飘带、发束、手部持剑与背鞘挂点',

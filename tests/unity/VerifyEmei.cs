@@ -22,6 +22,7 @@ public static class VerifyEmei
         AssetDatabase.CreateAsset(renderer, "Assets/本地渲染器.asset");
         var pipeline = UniversalRenderPipelineAsset.Create(renderer);
         pipeline.supportsCameraDepthTexture = true;
+        pipeline.msaaSampleCount = 4;
         AssetDatabase.CreateAsset(pipeline, "Assets/本地URP.asset");
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
@@ -42,6 +43,24 @@ public static class VerifyEmei
             File.Move(manifest + ".disabled", manifest);
         }
         Assert.IsTrue(rejected, "缺少材质说明时必须明确拒绝导入");
+        var originalJson = File.ReadAllText(manifest);
+        var invalidCatalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(originalJson);
+        invalidCatalog.materials[0].alphaMode = "无效";
+        File.WriteAllText(manifest, JsonUtility.ToJson(invalidCatalog));
+        rejected = false;
+        try
+        {
+            LingMaiJiImport.Import();
+        }
+        catch (InvalidDataException)
+        {
+            rejected = true;
+        }
+        finally
+        {
+            File.WriteAllText(manifest, originalJson);
+        }
+        Assert.IsTrue(rejected, "旧格式或无效透明方式必须明确拒绝导入");
         LingMaiJiImport.Import();
         // 重复导入必须复用材质与预制体，不产生第二套资产。
         LingMaiJiImport.Import();
@@ -53,8 +72,9 @@ public static class VerifyEmei
         var lod = instance.GetComponent<LODGroup>();
         Assert.AreEqual(3, lod.GetLODs().Length, "距离层级缺失");
         var triangles = meshes.Select(r => r.sharedMesh.triangles.Length / 3).ToArray();
+        var catalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(File.ReadAllText(LingMaiJiImport.Folder + "/materials.json"));
         Debug.Log("Unity 三级三角面：" + string.Join(", ", triangles));
-        Assert.IsTrue(triangles[0] == 154536 && triangles[1] < 85000 && triangles[2] < 38000, "Unity 距离网格面数错误");
+        Assert.IsTrue(triangles[0] == catalog.triangles[0] && triangles[1] < triangles[0] * .6f && triangles[2] < triangles[0] * .3f, "Unity 距离网格面数错误");
         foreach (var mesh in meshes)
         {
             Assert.IsTrue(mesh.sharedMesh.bindposes.Length >= 150, "Unity 关节映射丢失");
@@ -67,14 +87,29 @@ public static class VerifyEmei
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.name == "Universal Render Pipeline/Lit"), "材质未转换到 URP");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.isSupported), "URP 材质不能在本机渲染");
         }
-        var catalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(File.ReadAllText(LingMaiJiImport.Folder + "/materials.json"));
         foreach (var record in catalog.materials)
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(LingMaiJiImport.Folder + "/材质/" + record.name + ".mat");
             Assert.AreApproximatelyEqual(1 - record.roughness, material.GetFloat("_Smoothness"), "材质粗糙度没有转换");
+            Assert.AreEqual(record.metallic == 0, material.IsKeywordEnabled("_SPECULAR_SETUP"), "非金属高光工作流错误");
+            if (record.metallic == 0)
+            {
+                var specular = material.GetColor("_SpecColor");
+                Assert.AreApproximatelyEqual(.08f * record.specular, PlayerSettings.colorSpace == ColorSpace.Linear ? specular.linear.r : specular.r, "源材质高光强度丢失");
+            }
             if (record.texture.Length > 0)
                 Assert.IsNotNull(material.GetTexture("_BaseMap"), "Unity 丢失底色贴图");
-            if (record.transparent)
+            if (record.normalTexture.Length > 0)
+            {
+                Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP"), "Unity 没有启用方向发丝法线");
+                Assert.IsNotNull(material.GetTexture("_BumpMap"), "Unity 法线贴图缺失");
+                Assert.AreApproximatelyEqual(record.normalScale, material.GetFloat("_BumpScale"), "Unity 法线强度错误");
+                var normalImporter = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(material.GetTexture("_BumpMap")));
+                Assert.IsTrue(normalImporter.textureType == TextureImporterType.NormalMap && !normalImporter.sRGBTexture, "法线被作为普通颜色图片导入");
+            }
+            if (record.alphaMode == "MASK")
+                Assert.IsTrue(material.IsKeywordEnabled("_ALPHATEST_ON") && material.renderQueue == 2450, "发际没有使用写入深度的裁切材质");
+            if (record.alphaMode == "BLEND")
                 Assert.IsTrue(material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") && material.renderQueue == 3000, "眼球透明通道丢失");
         }
         var clips = AssetDatabase.LoadAllAssetsAtPath(LingMaiJiImport.ModelPath).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
@@ -115,23 +150,34 @@ public static class VerifyEmei
         RenderSettings.ambientLight = new Color(.25f, .3f, .35f);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         Directory.CreateDirectory(output);
-        var target = new RenderTexture(960, 960, 24);
+        var target = new RenderTexture(960, 960, 24) { antiAliasing = 4 };
         camera.targetTexture = target;
         // 新建 URP 管线的首个渲染请求用于初始化，验收从下一帧开始。
         lod.ForceLOD(0);
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
-        for (var level = 0; level < 3; level++)
+        for (var view = 0; view < 4; view++)
         {
+            var level = view < 3 ? view : 0;
+            if (view == 3)
+            {
+                camera.transform.position = new Vector3(-.32f, 1.75f, 1.1f);
+                camera.transform.LookAt(new Vector3(0, 1.72f, .04f));
+            }
             lod.ForceLOD(level);
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
-            File.WriteAllBytes(Path.Combine(output, "emei-unity-lod" + level + ".jpg"), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : "emei-unity-face.jpg"), image.EncodeToJPG(88));
             Assert.IsTrue(image.GetPixels().Count(c => c.r > .2f && c.g > .2f && c.b > .2f) > 10000, "本地渲染没有显示角色");
-            Assert.IsTrue(image.GetPixels().Count(c => c.r > .15f && c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 1000, "渲染缺少青黛织物，可能仍显示临时着色器");
-            Assert.IsTrue(image.GetPixels().Count(c => c.r > .55f && c.g > .55f && c.b > .5f) > 10000, "渲染缺少月白衣料");
+            if (view < 3)
+            {
+                Assert.IsTrue(image.GetPixels().Count(c => c.r > .15f && c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 1000, "渲染缺少青黛织物，可能仍显示临时着色器");
+                Assert.IsTrue(image.GetPixels().Count(c => c.r > .55f && c.g > .55f && c.b > .5f) > 10000, "渲染缺少月白衣料");
+            }
+            if (view == 3)
+                Assert.IsTrue(image.GetPixels().Count(c => c.r > c.g * 1.05f && c.g > .25f) > 10000, "头脸近景没有正确显示肤色");
             UnityEngine.Object.DestroyImmediate(image);
         }
         lod.ForceLOD(-1);

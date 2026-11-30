@@ -124,11 +124,16 @@ def write_fbx_materials(levels,out):
         shader=mat.node_tree.nodes.get('Principled BSDF')
         linked=shader.inputs['Base Color'].is_linked
         texture=shader.inputs['Base Color'].links[0].from_node if linked else None
+        mapped=shader.inputs['Normal'].is_linked and shader.inputs['Normal'].links[0].from_node.type=='NORMAL_MAP'
+        normal=shader.inputs['Normal'].links[0].from_node if mapped else None
         records.append({'name':mat.name,'color':list(shader.inputs['Base Color'].default_value) if not linked else [1,1,1,1],
                         'texture':Path(texture.image.filepath).name if linked else '',
+                        'normalTexture':Path(normal.inputs['Color'].links[0].from_node.image.filepath).name if mapped else '',
+                        'normalScale':normal.inputs['Strength'].default_value if mapped else 0,
                         'metallic':shader.inputs['Metallic'].default_value,'roughness':shader.inputs['Roughness'].default_value,
-                        'transparent':shader.inputs['Alpha'].is_linked})
-    (out/'materials.json').write_text(json.dumps({'materials':records},ensure_ascii=False,indent=2)+'\n')
+                        'specular':shader.inputs['Specular IOR Level'].default_value,
+                        'alphaMode':'MASK' if mat.get('透明方式')=='MASK' else 'BLEND' if shader.inputs['Alpha'].is_linked else 'OPAQUE'})
+    (out/'materials.json').write_text(json.dumps({'materials':records,'triangles':[len(o.data.loop_triangles) for o in levels]},ensure_ascii=False,indent=2)+'\n')
 
 
 def separate_lod_scenes(path):

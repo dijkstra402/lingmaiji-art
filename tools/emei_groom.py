@@ -1,0 +1,152 @@
+"""细化剑修梳理发束、发际和随骨骼运动的方向发纹。"""
+import math
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+from geometry import Surface
+
+
+def groom(c,rig,tree,mats):
+    shader=mats['hair'].node_tree.nodes.get('Principled BSDF')
+    y,x=np.mgrid[0:512,0:512]/512
+    phase=x*64+.10*np.sin(y*math.tau*3)+.025*np.sin(y*math.tau*11)
+    fibers=.10*np.sin(phase*math.tau)+.035*np.sin(phase*math.tau*2)
+    pixels=np.ones((512,512,4),dtype=np.float32)
+    pixels[:,:,:3]=(np.array([.011,.008,.006])[None,None,:]*(1+fibers[:,:,None]))**(1/2.2)
+    pixels[:,:,3]=np.clip((.987-y+.010*np.sin(x*math.tau*126+y*math.tau*3))/.035,0,1)
+    dy,dx=np.gradient(fibers,1/512)
+    normals=np.stack([-dx*.003,-dy*.003,np.ones_like(x)],axis=2)
+    normals/=np.linalg.norm(normals,axis=2)[:,:,None]
+    normal_pixels=np.ones_like(pixels)
+    normal_pixels[:,:,:3]=normals*.5+.5
+    nodes=mats['hair'].node_tree.nodes
+    nodes.remove(next(n for n in nodes if n.type=='TEX_IMAGE'))
+    textures=[]
+    for label,data,space in [('墨发_顺向底色',pixels,'sRGB'),('墨发_细丝法线',normal_pixels,'Non-Color')]:
+        image=bpy.data.images.new(label,512,512,alpha=space=='sRGB')
+        image.colorspace_settings.name=space
+        image.pixels.foreach_set(data.ravel())
+        image.pack()
+        texture=nodes.new('ShaderNodeTexImage')
+        texture.image=image
+        textures.append(texture)
+    normal=nodes.new('ShaderNodeNormalMap')
+    normal.inputs['Strength'].default_value=.55
+    links=mats['hair'].node_tree.links
+    links.new(textures[0].outputs['Color'],shader.inputs['Base Color'])
+    links.new(textures[1].outputs['Color'],normal.inputs['Color'])
+    links.new(normal.outputs['Normal'],shader.inputs['Normal'])
+    shader.inputs['Roughness'].default_value=.57
+    shader.inputs['Specular IOR Level'].default_value=.25
+    feather=mats['hair'].copy()
+    feather.name='墨发_发际绒层'
+    feather['透明方式']='MASK'
+    feather_shader=feather.node_tree.nodes.get('Principled BSDF')
+    feather_texture=feather_shader.inputs['Base Color'].links[0].from_node
+    cutoff=feather.node_tree.nodes.new('ShaderNodeMath')
+    cutoff.operation='GREATER_THAN'
+    cutoff.inputs[1].default_value=.5
+    feather.node_tree.links.new(feather_texture.outputs['Alpha'],cutoff.inputs[0])
+    feather.node_tree.links.new(cutoff.outputs[0],feather_shader.inputs['Alpha'])
+
+    sideburns=next(o for o in c.objects if o.name.startswith('分层束发_鬓发_'))
+    sideburns.data.materials[0]=feather
+    eye=rig.data.bones['eye.L'].head_local.lerp(rig.data.bones['eye.R'].head_local,.5)
+    for side,sign in enumerate([-1,1]):
+        for j in range(25):
+            t=j/24
+            x=sign*(.080+.008*math.sin(t*math.pi))
+            z=eye.z+.080-.135*t
+            p,n,index,distance=tree.find_nearest(Vector((x,eye.y+.055-.025*t,z)))
+            across=Vector((0,0,1)).cross(n).normalized()
+            for i in range(5):
+                target=p+across*(i/4-.5)*(.028*(1-t)**.9+.00015)
+                hit,normal,index,distance=tree.find_nearest(target)
+                sideburns.data.vertices[side*125+j*5+i].co=hit+normal*(.0012+.00015*math.sin(i/4*math.pi))
+    for loop in sideburns.data.loops:
+        index=loop.vertex_index%125
+        sideburns.data.uv_layers.active.data[loop.index].uv=(index%5/4,index//5/24*.997)
+    sideburns.data.update()
+
+    for obj in list(c.objects):
+        if obj.name.startswith(('分层束发_底发_','分层束发_梳理发束_','分层束发_发际细丝_','分层束发_盘绕发束_')):
+            bpy.data.objects.remove(obj,do_unlink=True)
+    center=Vector((eye.x,rig.data.bones['head'].tail_local.y+.010,eye.z+.02))
+
+    def hairline(theta):
+        return 1.45+.8*max(0,math.sin(theta))**4-.33*max(0,-math.sin(theta))+.12*math.exp(-((math.sin(theta)+.35)/.23)**2)+.012*math.sin(theta*3)
+
+    def point(theta,phi,offset):
+        direction=Vector((math.cos(theta)*math.sin(phi),math.sin(theta)*math.sin(phi),math.cos(phi)))
+        p,n,index,distance=tree.ray_cast(center,direction,.4)
+        return p+n*offset,n
+
+    scalp=Surface()
+    n,m=192,32
+    for j in range(m+1):
+        for i in range(n):
+            theta=math.tau*i/n
+            phi=.003+(hairline(theta)+.002*math.sin(theta*53))*j/m
+            scalp.vertex(point(theta,phi,.00115)[0],{'head':1},(i/n*12,j/m*.997))
+    scalp.faces=[(j*n+i,(j+1)*n+i,(j+1)*n+(i+1)%n,j*n+(i+1)%n) for j in range(m) for i in range(n)]
+    scalp.build('分层束发_底发_剑修',c,feather,rig)
+    locks=Surface()
+    for k in range(36):
+        base=len(locks.vertices)
+        origin=math.tau*k/36+.012*math.sin(k*2.3)
+        for j in range(33):
+            t=j/32
+            sweep=origin+.14*math.sin(origin)*t+.025*math.sin(t*math.tau)
+            for i in range(7):
+                u=i/6
+                theta=sweep+(u-.5)*math.tau/36*1.12
+                phi=.035+(hairline(theta)-.035)*(1-t)
+                locks.vertex(point(theta,phi,.00130+.00038*math.sin(math.pi*u)*math.sin(math.pi*(.12+.8*t)))[0],{'head':1},(u,(1-t)*.997))
+        locks.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(32) for i in range(6))
+    obj=locks.build('分层束发_梳理发束_剑修',c,feather,rig)
+    obj['发束数量']=36
+    wisps=Surface()
+    for k in range(160):
+        theta=math.pi+math.pi*k/159+.003*math.sin(k*3.4)
+        points=[]
+        for j in range(8):
+            t=j/7
+            phi=hairline(theta)-.01+(.035+.015*math.sin(k*3.7)**2)*t
+            p,normal=point(theta+.004*math.sin(t*math.pi),phi,.0017*(1-t)+.0002)
+            points.append((p,normal))
+        rings=[]
+        for j,(p,normal) in enumerate(points):
+            t=j/7
+            tangent=(points[min(j+1,7)][0]-points[max(j-1,0)][0]).normalized()
+            radius=.00013*(1-t)**.7+.000018
+            u=tangent.cross(normal).normalized()*radius
+            rings.append((p,u,tangent.cross(u).normalized()*radius))
+        wisps.loft(rings,lambda j,a:{'head':1},6)
+    wisps.build('分层束发_发际细丝_剑修',c,mats['hair'],rig)
+
+    bun_center=Vector((0,center.y,1.846))
+    bun=next(o for o in c.objects if o.name.startswith('分层束发_盘髻内层_'))
+    for j in range(25):
+        phi=.003+(math.pi-.006)*j/24
+        for i in range(48):
+            theta=math.tau*i/48
+            radius=1+.009*math.cos(theta*8+phi*3)
+            bun.data.vertices[j*48+i].co=bun_center+Vector((.0357*math.sin(phi)*math.cos(theta)*radius,.0289*math.sin(phi)*math.sin(theta)*radius,.0328*math.cos(phi)))
+    bun.data.update()
+    coils=Surface()
+    for k in range(24):
+        base=len(coils.vertices)
+        for j in range(33):
+            t=j/32
+            phi=.12+2.9*t
+            for i in range(7):
+                u=i/6
+                theta=math.tau*k/24+1.2*t+(u-.5)*math.tau/24*1.08
+                normal=Vector((math.sin(phi)*math.cos(theta),math.sin(phi)*math.sin(theta),math.cos(phi)))
+                radius=1+.009*math.cos(theta*8+phi*3)
+                p=bun_center+Vector((.0357*normal.x*radius,.0289*normal.y*radius,.0328*normal.z))
+                coils.vertex(p+normal*(.00035+.00040*math.sin(math.pi*u)),{'head':1},(u,t))
+        coils.faces.extend((base+j*7+i,base+(j+1)*7+i,base+(j+1)*7+i+1,base+j*7+i+1) for j in range(32) for i in range(6))
+    coils.build('分层束发_盘绕发束_剑修',c,mats['hair'],rig)

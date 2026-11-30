@@ -21,6 +21,8 @@ for record in spec['materials']:
     texture=next(n for n in mat.node_tree.nodes if n.type=='TEX_IMAGE')
     assert texture.image.size[0]>0 and texture.image.packed_file,'FBX 图片没有内嵌：'+record['name']
     assert Path(texture.image.filepath).name==record['texture'],'不同材质图片被空路径去重覆盖'
+    if record['normalTexture']:
+        assert any(n.type=='TEX_IMAGE' and Path(n.image.filepath).name==record['normalTexture'] and n.image.packed_file for n in mat.node_tree.nodes),'FBX 发纹法线没有内嵌'
 rig.animation_data_clear()
 for bone in rig.pose.bones:
     bone.matrix_basis.identity()

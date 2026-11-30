@@ -17,15 +17,19 @@ public static class LingMaiJiImport
         public string name;
         public float[] color;
         public string texture;
+        public string normalTexture;
+        public float normalScale;
         public float metallic;
         public float roughness;
-        public bool transparent;
+        public float specular;
+        public string alphaMode;
     }
 
     [Serializable]
     public sealed class MaterialCatalog
     {
         public MaterialRecord[] materials;
+        public int[] triangles;
     }
 
     [MenuItem("灵脉纪/导入峨嵋守脉剑修")]
@@ -37,6 +41,8 @@ public static class LingMaiJiImport
         if (shader == null)
             throw new InvalidOperationException("当前工程需要先安装并启用 URP 14。");
         var catalog = JsonUtility.FromJson<MaterialCatalog>(File.ReadAllText(Folder + "/materials.json"));
+        if (catalog.materials.Any(r => r.alphaMode != "OPAQUE" && r.alphaMode != "MASK" && r.alphaMode != "BLEND"))
+            throw new InvalidDataException("材质包格式不一致，请使用当前导出脚本重新生成完整目录。");
         Directory.CreateDirectory(Folder + "/材质");
         AssetDatabase.Refresh();
         var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
@@ -49,6 +55,7 @@ public static class LingMaiJiImport
         importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
         foreach (var record in catalog.materials)
         {
+            var transparent = record.alphaMode == "BLEND";
             var path = Folder + "/材质/" + record.name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
@@ -60,19 +67,53 @@ public static class LingMaiJiImport
             var color = new Color(record.color[0], record.color[1], record.color[2], record.color[3]);
             material.SetColor("_BaseColor", PlayerSettings.colorSpace == ColorSpace.Linear ? color.gamma : color);
             material.SetTexture("_BaseMap", record.texture.Length == 0 ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/textures/" + record.texture));
+            if (record.normalTexture.Length > 0)
+            {
+                var normalPath = Folder + "/textures/" + record.normalTexture;
+                var normalImporter = (TextureImporter)AssetImporter.GetAtPath(normalPath);
+                if (normalImporter.textureType != TextureImporterType.NormalMap || normalImporter.sRGBTexture)
+                {
+                    normalImporter.textureType = TextureImporterType.NormalMap;
+                    normalImporter.sRGBTexture = false;
+                    normalImporter.SaveAndReimport();
+                }
+                material.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath));
+                material.SetFloat("_BumpScale", record.normalScale);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            if (record.normalTexture.Length == 0)
+            {
+                material.SetTexture("_BumpMap", null);
+                material.DisableKeyword("_NORMALMAP");
+            }
             material.SetFloat("_Metallic", record.metallic);
+            material.SetFloat("_WorkflowMode", record.metallic == 0 ? 0 : 1);
+            if (record.metallic == 0)
+            {
+                material.EnableKeyword("_SPECULAR_SETUP");
+                var reflectance = new Color(.08f * record.specular, .08f * record.specular, .08f * record.specular);
+                material.SetColor("_SpecColor", PlayerSettings.colorSpace == ColorSpace.Linear ? reflectance.gamma : reflectance);
+            }
+            if (record.metallic > 0)
+                material.DisableKeyword("_SPECULAR_SETUP");
             material.SetFloat("_Smoothness", 1 - record.roughness);
             material.SetFloat("_Cull", (float)CullMode.Off);
-            material.SetFloat("_Surface", record.transparent ? 1 : 0);
-            material.SetFloat("_SrcBlend", record.transparent ? (float)BlendMode.SrcAlpha : (float)BlendMode.One);
-            material.SetFloat("_DstBlend", record.transparent ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero);
-            material.SetFloat("_ZWrite", record.transparent ? 0 : 1);
-            material.SetOverrideTag("RenderType", record.transparent ? "Transparent" : "Opaque");
-            material.renderQueue = record.transparent ? (int)RenderQueue.Transparent : (int)RenderQueue.Geometry;
-            if (record.transparent)
+            material.SetFloat("_Surface", transparent ? 1 : 0);
+            material.SetFloat("_SrcBlend", transparent ? (float)BlendMode.SrcAlpha : (float)BlendMode.One);
+            material.SetFloat("_DstBlend", transparent ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero);
+            material.SetFloat("_ZWrite", transparent ? 0 : 1);
+            material.SetFloat("_AlphaClip", record.alphaMode == "MASK" ? 1 : 0);
+            material.SetFloat("_Cutoff", .5f);
+            material.SetOverrideTag("RenderType", transparent ? "Transparent" : record.alphaMode == "MASK" ? "TransparentCutout" : "Opaque");
+            material.renderQueue = transparent ? (int)RenderQueue.Transparent : record.alphaMode == "MASK" ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+            if (transparent)
                 material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            if (!record.transparent)
+            if (!transparent)
                 material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            if (record.alphaMode == "MASK")
+                material.EnableKeyword("_ALPHATEST_ON");
+            if (record.alphaMode != "MASK")
+                material.DisableKeyword("_ALPHATEST_ON");
             EditorUtility.SetDirty(material);
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), record.name), material);
         }

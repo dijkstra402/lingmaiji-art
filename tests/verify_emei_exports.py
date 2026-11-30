@@ -33,6 +33,10 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         assert len(data.get('animations',[]))==11,'角色导出缺少基础动作或三种表情'
         assert all(any(label in a['name'] for a in data['animations']) for label in ['眨眼','微笑','凝神']),'表情动作名称与交付不一致'
         skin=next(m for m in data['materials'] if m['name']=='剑修_皮肤')
+        hair=next(m for m in data['materials'] if m['name']=='hair')
+        assert 'normalTexture' in hair,'游戏文件丢失方向发纹法线'
+        feather=next(m for m in data['materials'] if m['name']=='墨发_发际绒层')
+        assert feather['alphaMode']=='MASK' and feather.get('alphaCutoff',.5)==.5,'发际裁切模式丢失'
         assert 'baseColorTexture' in skin['pbrMetallicRoughness'],'面部绘色没有烘焙为运行时贴图'
         assert len(nodes)==3 and len(data['scenes'])==3,'三级距离网格或场景缺失'
         assert len(data['skins'])==1 and all(n['skin']==0 for n in nodes),'三级网格没有共享同一骨架'
@@ -44,7 +48,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
             primitives=data['meshes'][node['mesh']]['primitives']
             triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
-        assert triangles[0]==154536,'近景层级丢失原有精细几何或没有清除零面积面'
+        assert triangles[0]==184900,'近景层级丢失精细发束、云肩或没有清除零面积面'
         assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'
         assert next(m for m in data['materials'] if m['name']=='棕色眼球_CC0')['alphaMode']=='BLEND','眼球透明材质丢失'

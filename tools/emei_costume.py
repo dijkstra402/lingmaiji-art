@@ -107,39 +107,60 @@ def dress(c,rig,mats):
     back_yoke=Surface()
     for j in range(25):
         t=j/24
-        z=1.326+.224*t
         for k in range(64):
             a=k/64*math.tau
+            hem=1.342-.018*math.cos(a*4)-.014*max(0,-math.sin(a))**4
+            z=hem+(1.55-hem)*t
             direction=Vector((math.cos(a),math.sin(a),0))
             point,normal,index,distance=coat_tree.ray_cast(Vector((0,.015,z)),direction,1)
-            point+=normal*.012
+            point+=normal*(.012+.0012*math.sin(a*6)**2*math.sin(t*math.pi))
             back_yoke.vertex(point,coat_project(point),(k/64,t))
     back_yoke.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(24) for k in range(64)]
-    back_yoke.build('守脉袍_后肩覆片',c,mats['mountain_blue'],rig)
+    cape=back_yoke.build('守脉袍_后肩覆片',c,mats['mountain_blue'],rig)
+    modifier=cape.modifiers.new('云肩厚度','SOLIDIFY')
+    modifier.thickness=.0015
+    modifier.offset=0
+    cape.data.calc_loop_triangles()
+    cape_project,cape_tree=surface_projector(cape,back_yoke.weights,[tuple(t.vertices) for t in cape.data.loop_triangles])
+    thread=mats['gold'].copy()
+    thread.name='峨嵋_暖金绣线'
+    shader=thread.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Metallic'].default_value=.28
+    shader.inputs['Roughness'].default_value=.54
+    shader.inputs['Base Color'].default_value=(.48,.29,.105,1)
+    edge=Surface()
+    stroke(edge,[Vector(back_yoke.vertices[k%64])+cape.data.vertices[k%64].normal*.0018 for k in range(65)],.0012,
+           lambda j:back_yoke.weights[j%64],8)
+    edge.build('守脉袍_云肩缉边',c,thread,rig)
     crest=Surface()
     motifs=[[(0,1.474),(0,1.375)],[(-.018,1.445),(0,1.438),(.018,1.445)],
             [(-.059,1.382),(-.035,1.421),(-.018,1.400),(0,1.439),(.018,1.400),(.035,1.421),(.059,1.382)]]
     for motif in motifs:
         points=[]
         rows=[]
-        for x,z in motif:
-            point,normal,index,distance=coat_tree.ray_cast(Vector((x,-.5,z)),Vector((0,1,0)),1)
-            point+=normal*.015
-            points.append(point)
-            rows.append(coat_project(point))
-        stroke(crest,points,.0013,lambda j:rows[j],8)
-    crest.build('守脉袍_护山剑纹',c,mats['silver'],rig)
+        for segment,(a,b) in enumerate(zip(motif,motif[1:])):
+            for j in range(13):
+                if segment>0 and j==0:
+                    continue
+                x=a[0]+(b[0]-a[0])*j/12
+                z=a[1]+(b[1]-a[1])*j/12
+                point,normal,index,distance=cape_tree.ray_cast(Vector((x,-.5,z)),Vector((0,1,0)),1)
+                point+=normal*.0024
+                points.append(point)
+                rows.append(cape_project(point))
+        stroke(crest,points,.0014,lambda j:rows[j],8)
+    crest.build('守脉袍_护山剑纹',c,thread,rig)
     halo=Surface()
     points=[]
     rows=[]
     for j in range(65):
         a=math.tau*j/64
-        point,normal,index,distance=coat_tree.ray_cast(Vector((.062*math.cos(a),-.5,1.425+.062*math.sin(a))),Vector((0,1,0)),1)
-        point+=normal*.015
+        point,normal,index,distance=cape_tree.ray_cast(Vector((.062*math.cos(a),-.5,1.425+.062*math.sin(a))),Vector((0,1,0)),1)
+        point+=normal*.0019
         points.append(point)
-        rows.append(coat_project(point))
+        rows.append(cape_project(point))
     stroke(halo,points,.0008,lambda j:rows[j],6)
-    halo.build('守脉袍_门徽金绣',c,mats['gold'],rig)
+    halo.build('守脉袍_门徽金绣',c,thread,rig)
 
     embroidery=Surface()
     for sign in [-1,1]:
@@ -156,7 +177,7 @@ def dress(c,rig,mats):
                 points.append(point)
                 rows.append(coat_project(point))
             stroke(embroidery,points,.0008,lambda j:rows[j],5)
-    embroidery.build('守脉袍_胸前卷云绣',c,mats['silver'],rig)
+    embroidery.build('守脉袍_胸前卷云绣',c,thread,rig)
 
     piping=Surface()
     pattern=Surface()

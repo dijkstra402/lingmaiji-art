@@ -7,6 +7,7 @@ from mathutils import Quaternion,Vector
 
 from build_bodies import rotate_world
 from eye_surface import eye_sampler
+from emei_groom import groom
 from geometry import Surface,stroke,tube
 from hair import make_hair
 from human_topology import load_data,surface_projector
@@ -161,6 +162,7 @@ def refine_head(c,rig,mats):
     shader.inputs['Specular IOR Level'].default_value=.30
     shader.inputs['Subsurface Weight'].default_value=.065
     make_long_hair(c,rig,tree,mats)
+    groom(c,rig,tree,mats)
 
 
 def make_long_hair(c,rig,tree,mats):
@@ -184,7 +186,7 @@ def make_long_hair(c,rig,tree,mats):
                 row={'head':root,f'hair_fringe0.{side}':1-root-tip,f'hair_fringe1.{side}':tip}
                 for i in range(7):
                     u=i/6
-                    v=point+across*(u-.5)*width+normal*(.0026+.00035*math.sin(math.pi*u))
+                    v=point+across*(u-.5)*width+normal*(.00185+.00020*math.sin(math.pi*u))
                     fringe.vertex(v,row,(u,t))
             fringe.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(32) for i in range(6))
     fringe.build('剑修束发_侧扫前发',c,mats['hair'],rig)

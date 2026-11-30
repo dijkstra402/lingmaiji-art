@@ -45,6 +45,7 @@
 ../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_head.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- emei-front
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_exports.py
@@ -58,7 +59,7 @@
 
 ### 运行时距离层级与 Unity
 
-角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。三级网格约为 15.5 万、8 万、3.4 万三角面，每级合为一个蒙皮网格；仍分别有 17、17、14 个材质分段，不能把一个网格误认为一次绘制。近景保留原有细节，只清理零面积面；中远景逐级减少细丝和口腔内件，并保留贴近叠放的衣片，避免露出内层。皮肤绘色烘焙为 1024 像素底色，源文件保留原始顶点绘色。
+角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。三级网格约为 18.5 万、9.4 万、4.2 万三角面，每级合为一个蒙皮网格；仍分别有 19、19、16 个材质分段，不能把一个网格误认为一次绘制。近景保留原有细节，只清理零面积面；中远景逐级减少细丝和口腔内件，并保留贴近叠放的衣片，避免露出内层。皮肤绘色烘焙为 1024 像素底色，源文件保留原始顶点绘色。墨发增加 512 像素方向底色、切线法线与裁切发际；云肩门徽逐段贴合实际外层，避免长线穿过弧面。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py -- --format fbx
@@ -67,7 +68,7 @@
 python3 tools/preview_unity.py
 ```
 
-FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor/LingMaiJiImport.cs` 放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。
+FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor/LingMaiJiImport.cs` 放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留方向法线、发际裁切、眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。当前材质说明使用 `alphaMode` 区分不透明、裁切和混合；旧导出包需用当前脚本重新生成完整目录，不能只替换导入器。
 
 本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
 
