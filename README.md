@@ -1,4 +1,4 @@
-# 灵脉纪原创美术资产
+# 灵脉纪美术资产
 
 面向 Unity 2022.3.62f3c1 的国风仙侠模型工程。美术方向为蜀地竹林、青灰石阶、深色木构和青金服饰，坠星区域使用蓝紫晶体。
 
@@ -7,18 +7,36 @@
 ## 本地制作
 
 ```sh
-../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/build_library.py
-../.tools/Blender.app/Contents/MacOS/Blender --background --python tests/verify_library.py
-../.tools/Blender.app/Contents/MacOS/Blender --background --python tools/export_batch.py
-../.tools/Blender.app/Contents/MacOS/Blender --background --python tests/verify_export.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_library.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_library.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_batch.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_export.py
 ```
 
 预览与游戏导出按脚本参数生成，均在本地运行。临时预览不提交，角色与场景材质共享以控制空间。每批的实际检查结果记录到 `docs/进度.md`。
 
 默认游戏导出使用 GLB，包含骨骼、蒙皮、检查动作及内嵌贴图，可在支持 glTF 的工具中读取。Unity 需要直接导入 FBX 时，运行 `tools/export_batch.py -- --format fbx`，输出到忽略提交的 `exports` 目录。FBX 当前导出绑定姿势与蒙皮，动作保留在 Blender 和 GLB 中。
 
+## 四体型连续人体
+
+`assets/灵脉纪_四体型.blend` 保存成男、成女、少年、少女四种独立比例。人体使用固定版本的 MakeHuman CC0 图形数据，配有面部、手指、脚趾和肢体分段骨骼；来源与完整许可见 [第三方资产来源](docs/第三方资产来源.md)。每个体型有 164 根骨骼、四影响蒙皮和八种基础动作。训练服、发髻、眉毛和指甲单独保留可编辑网格。模型仍在美术打磨阶段。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_human_data.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_bodies.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_bodies.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- bodies
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- male-face
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_bodies.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_body_exports.py
+```
+
+直接编辑时切换到“编辑成男”“编辑成女”“编辑少年”或“编辑少女”场景，选择实际骨架进入姿态模式。展示场景使用集合实例节省空间。身体和内衫的“服装遮挡裁切”修改器隐藏衣内表面；关闭它可编辑完整人体，“服装可见区域”组只控制显示，不参与骨骼权重。
+
+预览还支持 `female-face`、`hand`、`hand-back` 和 `bodies-pose`。源文件与 GLB 内嵌眼球贴图，透明通道必须保留，否则外层角膜会遮住眼白。四体型 GLB 保存在 `assets/runtime/bodies`，与首批 61 骨骼人物分别保存，不能直接混用动作骨骼名称。
+
 ## 完整范围
 
-四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前正在制作首批，不代表全量完成。
+四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。
 
 原游戏策划来自 `dijkstra402/xianxia-online` 的 `94c86439` 版本。NPC 怪物首领约 200 个为策划合计目标，坐骑 143 与文末 65 存在冲突，详细内容目录仍需逐项细化。当前世界配置 56 个区域，不等于所有策划场景已经制作完成。

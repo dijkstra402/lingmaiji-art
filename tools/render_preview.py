@@ -8,7 +8,9 @@ import bpy
 ROOT=Path(__file__).resolve().parents[1]
 key=sys.argv[sys.argv.index('--')+1]
 names={'courtyard':'青云庭院','characters':'角色检查','face':'头脸检查','modules':'模块总览','pose':'角色检查'}
-bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_首批资产.blend'))
+names.update({'bodies':'四体型展示','bodies-pose':'四体型展示','male-face':'成男近景','female-face':'成女近景','hand':'手部近景','hand-back':'手背近景'})
+new_bodies=key in ['bodies','bodies-pose','male-face','female-face','hand','hand-back']
+bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_四体型.blend' if new_bodies else '灵脉纪_首批资产.blend')))
 bpy.context.window.scene=bpy.data.scenes[names[key]]
 scene=bpy.context.scene
 if key=='pose':
@@ -24,6 +26,13 @@ if key=='pose':
                 bone=rig.pose.bones[f'finger{i}.{j}.R']
                 bone.rotation_mode='XYZ'
                 bone.rotation_euler.x=math.radians(50)
+if key=='bodies-pose':
+    for rig in [o for o in bpy.data.objects if o.type=='ARMATURE']:
+        action=bpy.data.actions[rig.name+'_关节检查']
+        rig.animation_data_create()
+        rig.animation_data.action=action
+        rig.animation_data.action_slot=action.slots[0]
+    scene.frame_set(13)
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)

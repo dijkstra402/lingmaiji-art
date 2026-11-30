@@ -1,0 +1,139 @@
+{
+  "项目": "MakeHuman",
+  "版本": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "许可": "CC0 1.0",
+  "文件": [
+    {
+      "文件": "LICENSE.ASSETS.md",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md",
+      "SHA256": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c",
+      "原始字节数": 6962
+    },
+    {
+      "文件": "LICENSE.md",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md",
+      "SHA256": "edd99571ca62698f78c943fd4fffb159a413c315fa0d4819d3cec5cadaf8b4f1",
+      "原始字节数": 3598
+    },
+    {
+      "文件": "asian-female-child.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/asian-female-child.target",
+      "SHA256": "a4fffea45a475a24a0a7332dac28a07dfd60a9af9eb50b61ed5abd1178197f75",
+      "原始字节数": 447393
+    },
+    {
+      "文件": "asian-female-young.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/asian-female-young.target",
+      "SHA256": "095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb",
+      "原始字节数": 435553
+    },
+    {
+      "文件": "asian-male-child.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/asian-male-child.target",
+      "SHA256": "c1b56e9cc549cd7c463f407557d7adceaa217b528c600d34c19df98bc3d6472e",
+      "原始字节数": 442344
+    },
+    {
+      "文件": "asian-male-young.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/asian-male-young.target",
+      "SHA256": "ed2e8c191cb6b87b4a2d97c80486acb2604fa549316c7aa2a738a5d5a14334dc",
+      "原始字节数": 421040
+    },
+    {
+      "文件": "base.obj",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj",
+      "SHA256": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+      "原始字节数": 1749303
+    },
+    {
+      "文件": "brown_eye.png",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/eyes/materials/brown_eye.png",
+      "SHA256": "4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b",
+      "原始字节数": 610817
+    },
+    {
+      "文件": "eyes.mhclo",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/eyes/high-poly/high-poly.mhclo",
+      "SHA256": "b183cfe37120ab726f9b3f2ea6cd3a64c44ce7b4bd91a77c841cf70c04f83a0d",
+      "原始字节数": 72490
+    },
+    {
+      "文件": "eyes.obj",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/eyes/high-poly/high-poly.obj",
+      "SHA256": "da2493215b708a344c33dc72f2a9a5b8fa985dcc5a70ad3b208995cf871da8e1",
+      "原始字节数": 100882
+    },
+    {
+      "文件": "l-eye-height1-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-height1-incr.target",
+      "SHA256": "75ce5285db2e3721ae5434c8a9d27669eb632da7e588000a112d34264216de20",
+      "原始字节数": 4053
+    },
+    {
+      "文件": "l-eye-height2-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-height2-incr.target",
+      "SHA256": "8521b63c1bf07af06194e96e14eb522dce43615ef1139b8117f104f5132fbc69",
+      "原始字节数": 6758
+    },
+    {
+      "文件": "l-eye-height3-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-height3-incr.target",
+      "SHA256": "61fd32eedef0b3718e529c544b54bd0979d3d92496d881468942d11e7292f458",
+      "原始字节数": 8511
+    },
+    {
+      "文件": "r-eye-height1-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/r-eye-height1-incr.target",
+      "SHA256": "daab8f4115ade91e776f9bb4622926ddd20cff2ddcfe74e1ff3654132b727933",
+      "原始字节数": 3586
+    },
+    {
+      "文件": "r-eye-height2-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/r-eye-height2-incr.target",
+      "SHA256": "35e1f070ab8a77dc103aab81c478f04136f6afec378a7003d8834e49ff02d916",
+      "原始字节数": 5514
+    },
+    {
+      "文件": "r-eye-height3-incr.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/r-eye-height3-incr.target",
+      "SHA256": "2f715100eeb9a1cec7f57d9bb875d746b5a9472ada16d685098f748c5eebebf7",
+      "原始字节数": 8184
+    },
+    {
+      "文件": "rig.json",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default.mhskel",
+      "SHA256": "99f179bce0aa850b45d4191a1d0d234c5851f881c057439470ded3bddf729a24",
+      "原始字节数": 117790
+    },
+    {
+      "文件": "universal-female-child-averagemuscle-averageweight.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/universal-female-child-averagemuscle-averageweight.target",
+      "SHA256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+      "原始字节数": 604
+    },
+    {
+      "文件": "universal-female-young-averagemuscle-averageweight.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-averageweight.target",
+      "SHA256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+      "原始字节数": 604
+    },
+    {
+      "文件": "universal-male-child-averagemuscle-averageweight.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/universal-male-child-averagemuscle-averageweight.target",
+      "SHA256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+      "原始字节数": 604
+    },
+    {
+      "文件": "universal-male-young-averagemuscle-averageweight.target",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target",
+      "SHA256": "4ba5396ddabda448ece15650a566fbebfbb10239256ccb201e8f883429e12249",
+      "原始字节数": 604
+    },
+    {
+      "文件": "weights.json",
+      "来源": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default_weights.mhw",
+      "SHA256": "0f3641d651ae3d00ad6b4ccee43142edb109d3bd909d27d9e4139ef1beed8625",
+      "原始字节数": 897521
+    }
+  ]
+}

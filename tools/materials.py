@@ -9,7 +9,7 @@ def create_materials():
     palette = {
         'skin': ((.57,.32,.21), .53, 0),
         'lips': ((.29,.075,.065), .55, 0),
-        'hair': ((.013,.021,.025), .26, 0),
+        'hair': ((.013,.021,.025), .42, 0),
         'ivory': ((.75,.70,.54), .7, 0),
         'jade_cloth': ((.025,.19,.18), .64, 0),
         'blue_cloth': ((.035,.085,.15), .65, 0),
@@ -53,6 +53,8 @@ def create_materials():
                 grain+=.035*np.sin(x*math.tau*48)*np.sin(y*math.tau*48)
             if key in ['wood','wood_light','bamboo']:
                 grain+=.09*np.sin(x*math.tau*16+.9*np.sin(y*math.tau*2))
+            if key=='hair':
+                grain+=.18*np.sin(x*math.tau*73+.5*np.sin(y*math.tau*3))
             if key in ['stone','stone_light','plaster','moss','earth']:
                 grain+=.06*np.sin(x*math.tau*7+np.sin(y*math.tau*9))
             pixels=np.ones((256,256,4),dtype=np.float32)
