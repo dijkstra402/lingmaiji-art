@@ -7,6 +7,7 @@ from mathutils import Quaternion,Vector
 
 from build_bodies import rotate_world
 from eye_surface import eye_sampler
+from emei_brows import refine_brows
 from emei_groom import groom
 from geometry import Surface,stroke,tube
 from hair import make_hair
@@ -173,6 +174,29 @@ def refine_head(c,rig,mats):
     shader.inputs['Subsurface Weight'].default_value=.065
     make_long_hair(c,rig,tree,mats)
     groom(c,rig,tree,mats)
+    refine_brows(c,mats['eyebrow'])
+    rig.animation_data_clear()
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()
+    for name,rotation in face_units()['lowerLipUp'].items():
+        bone=rig.pose.bones[name]
+        rest=bone.bone.matrix_local.to_quaternion()
+        bone.rotation_mode='QUATERNION'
+        bone.rotation_quaternion=rest.inverted()@Quaternion().slerp(rotation,.5)@rest
+    mask=next(m for m in body.modifiers if m.type=='MASK')
+    mask.show_viewport=False
+    graph=bpy.context.evaluated_depsgraph_get()
+    for obj in [body,*[o for o in c.objects if o.name.startswith('剑修口腔_')]]:
+        evaluated=obj.evaluated_get(graph)
+        mesh=evaluated.to_mesh()
+        coordinates=[axis for vertex in mesh.vertices for axis in vertex.co]
+        evaluated.to_mesh_clear()
+        obj.data.vertices.foreach_set('co',coordinates)
+        obj.data.update()
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()
+    mask.show_viewport=True
+    bpy.context.view_layer.update()
 
 
 def make_long_hair(c,rig,tree,mats):

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
 reports=[]
@@ -37,6 +39,8 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         assert 'normalTexture' in hair,'游戏文件丢失方向发纹法线'
         feather=next(m for m in data['materials'] if m['name']=='墨发_发际绒层')
         assert feather['alphaMode']=='MASK' and feather.get('alphaCutoff',.5)==.5,'发际裁切模式丢失'
+        eyebrow=next(m for m in data['materials'] if m['name']=='eyebrow')
+        assert eyebrow['alphaMode']=='MASK' and eyebrow.get('alphaCutoff',.5)==.5,'游戏端丢失眉丝裁切'
         assert 'baseColorTexture' in skin['pbrMetallicRoughness'],'面部绘色没有烘焙为运行时贴图'
         skin_material=bpy.data.materials['剑修_皮肤']
         skin_image=next(n.image for n in skin_material.node_tree.nodes if n.type=='TEX_IMAGE')
@@ -104,6 +108,28 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
                 assert delta>.0005,'LOD'+str(level)+'回读后'+label+'没有驱动面部网格'
                 assert np.max(np.abs(coordinates[2]-coordinates[0]))<.00001,'回读后'+label+'没有恢复中性表情'
                 expression_deltas['LOD'+str(level)+'_'+label]=round(delta,6)
+        rig.animation_data_clear()
+        for bone in rig.pose.bones:
+            bone.matrix_basis.identity()
+        graph.update()
+        for node in nodes:
+            body=bpy.data.objects[node['name']]
+            evaluated=body.evaluated_get(graph)
+            mesh=evaluated.to_mesh()
+            mesh.calc_loop_triangles()
+            skin_slot=next(i for i,m in enumerate(body.data.materials) if m.name=='剑修_皮肤')
+            oral_slots={i for i,m in enumerate(body.data.materials) if m.name in ['剑修_tooth','剑修_gum','剑修_tongue']}
+            skin_tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles if mesh.polygons[t.polygon_index].material_index==skin_slot],all_triangles=True)
+            oral_tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles if mesh.polygons[t.polygon_index].material_index in oral_slots],all_triangles=True)
+            evaluated.to_mesh_clear()
+            for x_slope,z_slope in [(0,0),(-.15,0),(.15,0),(0,-.15),(0,.15)]:
+                direction=Vector((x_slope,1,z_slope)).normalized()
+                for j in range(61):
+                    for i in range(65):
+                        origin=Vector((-.030+.060*i/64,-.16,1.588+.050*j/60))-direction*.25
+                        skin_hit=skin_tree.ray_cast(origin,direction,.7)
+                        oral_hit=oral_tree.ray_cast(origin,direction,.7)
+                        assert oral_hit[0] is None or (skin_hit[0] is not None and skin_hit[3]<oral_hit[3]),node['name']+'游戏回读后中立口部露齿'
     if not skinned:
         assert all(n['name'].startswith('云岫剑_') for n in nodes),'独立武器导出混入了角色网格'
         assert not data.get('skins') and not data.get('animations'),'独立武器混入了角色骨架或动作'
@@ -114,5 +140,6 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         reports[-1]['表情回读位移米']=expression_deltas
         reports[-1]['三级三角面']=triangles
         reports[-1]['材质分段']=[len(m['primitives']) for m in data['meshes']]
+        reports[-1]['中立口腔遮挡']='三级网格、五个观察方向均通过'
 (ROOT/'docs/峨嵋导出检查.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2)+'\n')
 print('峨嵋角色蒙皮、十一种动作与表情、独立长剑实际回读检查通过。')

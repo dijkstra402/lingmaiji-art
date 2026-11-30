@@ -33,6 +33,18 @@ for name in ['剑修口腔_上颌牙龈','剑修口腔_下颌牙龈']:
     assert mesh.calc_volume(signed=True)>0,name+'表面法线朝内'
     mesh.free()
 assert all(p.normal.y<0 for p in bpy.data.objects['剑修眉形_底色'].data.polygons),'眉形表面法线没有朝向脸部外侧'
+eyebrow=bpy.data.materials['eyebrow']
+assert eyebrow['透明方式']=='MASK','眉毛底卡没有使用眉丝裁切'
+brow_image=bpy.data.images['剑修_眉丝底色与裁切']
+assert tuple(brow_image.size)==(512,128) and brow_image.packed_file,'眉丝贴图没有轻量内嵌'
+brow_alpha=np.array(brow_image.pixels[:]).reshape(128,512,4)[:,:,3]
+core=float(np.mean(brow_alpha[32:96,8:]>.5))
+assert .20<core<.90,'眉毛底卡是实心硬块或缺少可见眉丝'
+assert float(np.mean(brow_alpha[-4:,8:]>.5))<core*.4,'眉毛边缘没有疏密过渡'
+for obj in [o for o in c.objects if o.name.startswith(('剑修眉形_细丝','剑修眼睑_睫缘细丝'))]:
+    assert obj.data.materials[0]==eyebrow,'实际眉丝或睫毛增加了重复材质'
+    for data in obj.data.uv_layers.active.data:
+        assert brow_alpha[int(data.uv.y*128),int(data.uv.x*512)]==1,'实际眉丝或睫毛被底卡裁切'
 graph=bpy.context.evaluated_depsgraph_get()
 
 
@@ -73,6 +85,41 @@ def visible_eyes():
     return result
 
 
+def visible_oral():
+    trees={}
+    for obj in [body,*[o for o in c.objects if o.name.startswith('剑修口腔_')]]:
+        evaluated=obj.evaluated_get(graph)
+        mesh=evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        trees[obj.name]=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles],all_triangles=True)
+        evaluated.to_mesh_clear()
+    visible=0
+    for x_slope,z_slope in [(0,0),(-.15,0),(.15,0),(0,-.15),(0,.15)]:
+        direction=Vector((x_slope,1,z_slope)).normalized()
+        for j in range(61):
+            for i in range(65):
+                origin=Vector((-.030+.060*i/64,-.16,1.588+.050*j/60))-direction*.25
+                hits=[]
+                for name,tree in trees.items():
+                    point,normal,index,distance=tree.ray_cast(origin,direction,.7)
+                    if point is not None:
+                        hits.append((distance,name))
+                visible+=bool(hits) and min(hits)[1]!=body.name
+    return visible
+
+
+oral_samples={}
+for mode,volume in [('源文件',True),('线性蒙皮',False)]:
+    next(m for m in body.modifiers if m.type=='ARMATURE').use_deform_preserve_volume=volume
+    reset()
+    closed=visible_oral()
+    assert closed==0,mode+'中立口部露出牙齿、牙龈或舌部：'+str(closed)
+    rotate_world(rig,'jaw',(1,0,0),math.radians(10))
+    bpy.context.view_layer.update()
+    opened=visible_oral()
+    assert opened>20,mode+'张嘴时口腔未正常显露'
+    oral_samples[mode]={'中立露出口腔采样':closed,'张嘴可见口腔采样':opened,'观察方向':5}
+next(m for m in body.modifiers if m.type=='ARMATURE').use_deform_preserve_volume=True
 reset()
 evaluated=body.evaluated_get(graph)
 mesh=evaluated.to_mesh()
@@ -149,6 +196,7 @@ for label in ['眨眼','微笑','凝神']:
     assert np.max(np.abs(coordinates(body)-original))<.00001,'切回站立后残留了'+label+'表情'
     expressions[label]=round(delta,6)
 report={'骨骼数':187,'下牙列位移米':round(lower_delta,6),'发束位移米':hair_motion,'表情位移米':expressions,
-        '眼球可见采样数':eye_samples,'下唇与下巴口腔遮挡':'三种表情均通过','检查结果':'通过','美术状态':'待继续打磨'}
+        '眼球可见采样数':eye_samples,'中立与张嘴口腔可见性':oral_samples,'眉丝底卡中心覆盖率':round(core,4),
+        '下唇与下巴口腔遮挡':'三种表情均通过','检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋头脸检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('口腔、发束、三种表情、闭眼遮挡与切换复位检查通过。')

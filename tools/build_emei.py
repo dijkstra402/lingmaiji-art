@@ -192,7 +192,7 @@ def main():
     manifest={'角色':c.name,'名称':c['名称'],'骨骼数':len(rig.data.bones),'人体基础':'BODY_AdultMale',
               '服装':'月白守脉袍','武器':sword.name,'新增关节':'前后袍片、袖肘支撑、飘带、发束、手部持剑与背鞘挂点',
               '动作':[a.name.rsplit('_',1)[1] for a in [*target.actions,*expressions]],
-              '头脸':'眉形、口腔、侧扫束发及七处发束关节',
+              '头脸':'眉丝、自然闭唇、口腔、侧扫束发及七处发束关节',
               '部位':['上衣','腰带','下装','鞋','武器'],'状态':'待近景与动作美术验收'}
     (ROOT/'catalogs/emei.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     print('峨嵋成男剑修和独立云岫剑源文件已保存。')
