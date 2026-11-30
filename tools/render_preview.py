@@ -1,0 +1,17 @@
+"""从已保存源文件渲染最新检查图，不重复生成资产。"""
+import sys
+from pathlib import Path
+
+import bpy
+
+ROOT=Path(__file__).resolve().parents[1]
+key=sys.argv[sys.argv.index('--')+1]
+names={'courtyard':'青云庭院','characters':'角色检查','face':'头脸检查','modules':'模块总览'}
+bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_首批资产.blend'))
+bpy.context.window.scene=bpy.data.scenes[names[key]]
+scene=bpy.context.scene
+scene.cycles.samples=16
+scene.render.resolution_percentage=80
+(ROOT/'preview').mkdir(exist_ok=True)
+scene.render.filepath=str(ROOT/'preview'/f'{key}.jpg')
+bpy.ops.render.render(write_still=True)
