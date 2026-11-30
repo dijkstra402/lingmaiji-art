@@ -12,16 +12,20 @@ DATA=Path(__file__).resolve().parents[1]/'assets/sculpts/峨嵋上衣塑形.npz'
 
 
 def prepare_coat(coat,rig):
+    # 极角与椭圆参数角不同，先从同相位的前后极点恢复半径，再去除原始竖纹。
+    hips=rig.data.bones['root'].head_local.z
+    for start in range(0,len(coat.data.vertices),64):
+        radius_y=(coat.data.vertices[start+16].co.y-coat.data.vertices[start+48].co.y)/2
+        for k in range(64):
+            vertex=coat.data.vertices[start+k]
+            theta=math.atan2(radius_y*math.sin(k/64*math.tau),vertex.co.x)
+            vertex.co.y-=.0035*math.sin(theta*18+vertex.co.z*5)*math.exp(-((vertex.co.z-hips-.18)/.2)**2)
     mesh=bmesh.new()
     mesh.from_mesh(coat.data)
     bmesh.ops.bisect_plane(mesh,geom=[*mesh.verts,*mesh.edges,*mesh.faces],plane_co=(0,0,.985),plane_no=(0,0,1),clear_inner=True,dist=.00001)
     bmesh.ops.delete(mesh,geom=[face for face in mesh.faces if len(face.verts)>4],context='FACES_ONLY')
     mesh.to_mesh(coat.data)
     mesh.free()
-    hips=rig.data.bones['root'].head_local.z
-    for vertex in coat.data.vertices:
-        theta=vertex.index%64/64*math.tau
-        vertex.co.y-=.0035*math.sin(theta*18+vertex.co.z*5)*math.exp(-((vertex.co.z-hips-.18)/.2)**2)
     modifier=coat.modifiers.new('上衣塑形细分','SUBSURF')
     modifier.subdivision_type='SIMPLE'
     modifier.levels=1

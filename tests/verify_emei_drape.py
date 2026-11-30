@@ -1,6 +1,7 @@
 """检查离线衣褶的重放、输入错误恢复及两种蒙皮下的裁片贴合。"""
 import hashlib
 import json
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -8,7 +9,9 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import intersect_point_line
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
@@ -17,6 +20,20 @@ from sculpt_emei_coat import reference_coat
 
 _,_,reference=reference_coat()
 base,signature=coat_signature(reference)
+with bpy.data.libraries.load(str(ROOT/'assets/灵脉纪_四体型.blend')) as (source,target):
+    target.collections=['BODY_AdultMale']
+raw=next(o for o in target.collections[0].objects if o.name.startswith('训练服_交领上衣'))
+rings=np.array([v.co[:] for v in raw.data.vertices]).reshape(-1,64,3)
+# 相对极点承担同相位的竖纹位移，差值可恢复未起纹的椭圆半径。
+rx=float(np.interp(.985,rings[:,0,2],rings[:,0,0]))
+ry=float(np.interp(.985,rings[:,0,2],(rings[:,16,1]-rings[:,48,1])/2))
+cy=float(np.interp(.985,rings[:,0,2],rings[:,:,1].mean(axis=1)))
+outline=[Vector((rx*math.cos(k/64*math.tau),cy+ry*math.sin(k/64*math.tau),.985)) for k in range(64)]
+boundary=[v.co.copy() for v in reference.data.vertices if abs(v.co.z-.985)<.00001]
+assert len(boundary)==128,'腰口没有保持一圈完整细分边界'
+outline_error=max(min((point-first.lerp(second,max(0,min(1,intersect_point_line(point,first,second)[1])))).length
+                      for first,second in zip(outline,outline[1:]+outline[:1])) for point in boundary)
+assert outline_error<.00001,'腰口偏离原始裁片轮廓，旧竖纹或裁切编号影响了边界：'+str(outline_error)
 points,metadata=load_drape()
 assert signature==metadata['基础SHA256'],'塑形与原始裁片不一致'
 assert len(points)==3968 and len(reference.data.polygons)==3840,'上衣缺少连续四边面'
@@ -133,6 +150,6 @@ for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
         print(mode+label+'：'+json.dumps(reports[mode][label],ensure_ascii=False),flush=True)
 assert not failures,'\n'.join(failures)
 report={'塑形来源':metadata,'固定区':'领肩、腰口及交领，坐标不变','错误恢复':'坏校验、非有限坐标、错基础裁片均先拒绝且不修改网格；恢复正确文件可重放',
-        '开口边数':256,'运行时布料求解':False,'关键帧检查':reports,'范围说明':'两种蒙皮、八动作各五个关键帧；不代表连续时间全部姿态的证明','检查结果':'通过','美术状态':'待继续打磨'}
+        '开口边数':256,'腰口基型最大轮廓误差米':round(outline_error,9),'运行时布料求解':False,'关键帧检查':reports,'范围说明':'两种蒙皮、八动作各五个关键帧；不代表连续时间全部姿态的证明','检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋衣褶检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('衣褶重放、错误恢复、开放裁片与八十个关键姿态检查通过。')
