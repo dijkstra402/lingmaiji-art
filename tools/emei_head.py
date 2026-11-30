@@ -9,7 +9,7 @@ from build_bodies import rotate_world
 from eye_surface import eye_sampler
 from emei_brows import refine_brows
 from emei_groom import groom
-from geometry import Surface,stroke,tube
+from geometry import Surface,ellipsoid,stroke
 from hair import make_hair
 from human_topology import load_data,surface_projector
 
@@ -220,12 +220,17 @@ def make_long_hair(c,rig,tree,mats):
                 row={'head':root,f'hair_fringe0.{side}':1-root-tip,f'hair_fringe1.{side}':tip}
                 for i in range(7):
                     u=i/6
-                    v=point+across*(u-.5)*width+normal*(.00185+.00020*math.sin(math.pi*u))
+                    lift=.00195+(.00065+.00025*math.sin(k*1.9))*math.sin(t*math.pi)**.8+.00015*math.sin(math.pi*u)
+                    v=point+across*(u-.5)*width+normal*lift
                     fringe.vertex(v,row,(u,t))
             fringe.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(32) for i in range(6))
     fringe.build('剑修束发_侧扫前发',c,mats['hair'],rig)
     tail=Surface()
     path=[Vector(p) for p in [(0,.010,1.825),(.005,.075,1.77),(.012,.115,1.68),(.024,.16,1.56),(.028,.178,1.45),(.026,.192,1.35),(.022,.19,1.265)]]
+
+    def tail_radius(t):
+        return (.018+.009*math.sin(t*math.pi))*(1-t**3)+.0005
+
     for k in range(12):
         base=len(tail.vertices)
         theta=math.tau*k/12
@@ -237,7 +242,7 @@ def make_long_hair(c,rig,tree,mats):
             tangent=(path[min(index+1,len(path)-1)]-path[max(0,index-1)]).normalized()
             u=Vector((1,0,0))
             v=tangent.cross(u).normalized()
-            radius=(.018+.009*math.sin(t*math.pi))*(1-t**3)+.0005
+            radius=tail_radius(t)
             first=max(0,1-t/.52)
             last=max(0,(t-.52)/.48)
             row={'hair_tail0':first,'hair_tail1':1-first-last,'hair_tail2':last}
@@ -247,7 +252,19 @@ def make_long_hair(c,rig,tree,mats):
                 tail.vertex(p+(u*math.cos(a)+v*math.sin(a))*radius*lift,row,(i/6,t))
         tail.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(36) for i in range(6))
     tail.build('剑修束发_分束长发',c,mats['hair'],rig)
-    tube('剑修束发_缚尾绦',[(0,.010,1.826),(0,.018,1.811)],[.021,.020],mats['mountain_blue'],c,rig,lambda j,a:{'head':1},24)
+    ellipsoid('剑修束发_汇束发根',path[0],(.0195,.022,.0195),mats['hair'],c,rig,'hair_tail0',32,16)
+    band=Surface()
+    rings=[]
+    tangent=(path[1]-path[0]).normalized()
+    for t in [.014,.020,.026]:
+        p=path[0].lerp(path[1],t*(len(path)-1))
+        radius=tail_radius(t)*1.035+.0004
+        rings.append((p,Vector((radius,0,0)),tangent.cross(Vector((1,0,0))).normalized()*radius))
+    band.loft(rings,lambda j,a:{'hair_tail0':1},32,cap=False)
+    obj=band.build('剑修束发_缚尾绦',c,mats['mountain_blue'],rig)
+    thickness=obj.modifiers.new('束绦向内厚度','SOLIDIFY')
+    thickness.thickness=.0006
+    thickness.offset=-1
 
 
 def face_units():

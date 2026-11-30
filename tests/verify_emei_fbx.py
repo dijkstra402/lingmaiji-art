@@ -21,6 +21,8 @@ for record in spec['materials']:
     texture=next(n for n in mat.node_tree.nodes if n.type=='TEX_IMAGE')
     assert texture.image.size[0]>0 and texture.image.packed_file,'FBX 图片没有内嵌：'+record['name']
     assert Path(texture.image.filepath).name==record['texture'],'不同材质图片被空路径去重覆盖'
+    if record['name'] in ['hair','墨发_发际绒层']:
+        assert tuple(texture.image.size)==(1024,512),'FBX 没有保留双区发际图集'
     if record['normalTexture']:
         assert any(n.type=='TEX_IMAGE' and Path(n.image.filepath).name==record['normalTexture'] and n.image.packed_file for n in mat.node_tree.nodes),'FBX 切线法线没有内嵌'
 rig.animation_data_clear()

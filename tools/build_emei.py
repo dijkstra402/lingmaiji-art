@@ -102,10 +102,10 @@ def main():
         shader.inputs['Roughness'].default_value=roughness
         mats[key]=mat
     dress(c,rig,mats)
-    fit_fabric_uv(c,mats)
     under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
     under.vertex_groups['服装可见区域'].add([v.index for v in under.data.vertices if .285<v.co.z<1.0],1,'REPLACE')
     refine_head(c,rig,mats)
+    fit_fabric_uv(c,mats)
     refine_hands(c,rig)
     refine_skin(c)
     sword=make_sword(library,mats)

@@ -37,6 +37,9 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         skin=next(m for m in data['materials'] if m['name']=='剑修_皮肤')
         hair=next(m for m in data['materials'] if m['name']=='hair')
         assert 'normalTexture' in hair,'游戏文件丢失方向发纹法线'
+        for name in ['hair','墨发_发际绒层']:
+            images={node.image for node in bpy.data.materials[name].node_tree.nodes if node.type=='TEX_IMAGE'}
+            assert len(images)==2 and all(tuple(image.size)==(1024,512) for image in images),'游戏文件丢失双区发际图集或法线：'+name
         fabric_images=[]
         for name,roughness,strength in [('峨嵋_月白绢',.48,.38),('峨嵋_青黛绫',.62,.50),('峨嵋_墨青内衫',.76,.58)]:
             fabric=next(m for m in data['materials'] if m['name']==name)
@@ -49,6 +52,8 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         assert fabric_images[0]==fabric_images[2] and fabric_images[0]!=fabric_images[1],'游戏包没有共享平纹法线或混淆了组织'
         feather=next(m for m in data['materials'] if m['name']=='墨发_发际绒层')
         assert feather['alphaMode']=='MASK' and feather.get('alphaCutoff',.5)==.5,'发际裁切模式丢失'
+        assert data['textures'][hair['normalTexture']['index']]['source']==data['textures'][feather['normalTexture']['index']]['source'],'不透明头发与碎发重复保存了法线'
+        assert data['textures'][hair['pbrMetallicRoughness']['baseColorTexture']['index']]['source']==data['textures'][feather['pbrMetallicRoughness']['baseColorTexture']['index']]['source'],'不透明头发与碎发重复保存了底色图集'
         eyebrow=next(m for m in data['materials'] if m['name']=='eyebrow')
         assert eyebrow['alphaMode']=='MASK' and eyebrow.get('alphaCutoff',.5)==.5,'游戏端丢失眉丝裁切'
         assert 'baseColorTexture' in skin['pbrMetallicRoughness'],'面部绘色没有烘焙为运行时贴图'
@@ -66,7 +71,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
             primitives=data['meshes'][node['mesh']]['primitives']
             triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
-        assert triangles[0]==304588,'近景层级丢失精细发束、肩袖、鞋履或没有清除零面积面'
+        assert triangles[0]==305964,'近景层级丢失精细发束、发根、肩袖、鞋履或没有清除零面积面'
         assert triangles==json.loads((ROOT/'catalogs/emei.json').read_text())['运行时']['层级三角面'],'GLB 实际网格与目录记录不一致'
         assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'

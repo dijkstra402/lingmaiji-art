@@ -11,21 +11,29 @@ from geometry import Surface
 def groom(c,rig,tree,mats):
     shader=mats['hair'].node_tree.nodes.get('Principled BSDF')
     y,x=np.mgrid[0:512,0:512]/512
-    phase=x*64+.10*np.sin(y*math.tau*3)+.025*np.sin(y*math.tau*11)
+    phase=x*96+.10*np.sin(y*math.tau*3)+.025*np.sin(y*math.tau*11)
     fibers=.10*np.sin(phase*math.tau)+.035*np.sin(phase*math.tau*2)
     pixels=np.ones((512,512,4),dtype=np.float32)
     pixels[:,:,:3]=(np.array([.011,.008,.006])[None,None,:]*(1+fibers[:,:,None]))**(1/2.2)
-    pixels[:,:,3]=np.clip((.987-y+.010*np.sin(x*math.tau*126+y*math.tau*3))/.035,0,1)
+    rng=np.random.default_rng(601)
+    ends=rng.uniform(.900,.995,96)[np.floor(x*96).astype(int)]
+    strand=np.clip((.5+.5*np.cos(phase*math.tau))/.58,0,1)
+    alpha=np.maximum(np.clip((.900-y)/.060,0,1),strand*np.clip((ends-y)/.018,0,1))
+    pixels[:,:,3]=alpha
+    cards=pixels.copy()
+    side_fade=np.clip(np.minimum(x,1-x)/.055,0,1)
+    cards[:,:,3]*=side_fade*side_fade*(3-2*side_fade)
+    pixels=np.concatenate([pixels,cards],axis=1)
     dy,dx=np.gradient(fibers,1/512)
     normals=np.stack([-dx*.003,-dy*.003,np.ones_like(x)],axis=2)
     normals/=np.linalg.norm(normals,axis=2)[:,:,None]
     normal_pixels=np.ones_like(pixels)
-    normal_pixels[:,:,:3]=normals*.5+.5
+    normal_pixels[:,:,:3]=np.tile(normals,(1,2,1))*.5+.5
     nodes=mats['hair'].node_tree.nodes
     nodes.remove(next(n for n in nodes if n.type=='TEX_IMAGE'))
     textures=[]
     for label,data,space in [('墨发_顺向底色',pixels,'sRGB'),('墨发_细丝法线',normal_pixels,'Non-Color')]:
-        image=bpy.data.images.new(label,512,512,alpha=space=='sRGB')
+        image=bpy.data.images.new(label,1024,512,alpha=space=='sRGB')
         image.colorspace_settings.name=space
         image.pixels.foreach_set(data.ravel())
         image.pack()
@@ -62,13 +70,18 @@ def groom(c,rig,tree,mats):
             p,n,index,distance=tree.find_nearest(Vector((x,eye.y+.055-.025*t,z)))
             across=Vector((0,0,1)).cross(n).normalized()
             for i in range(5):
-                target=p+across*(i/4-.5)*(.028*(1-t)**.9+.00015)
+                target=p+across*(i/4-.5)*(.016*(1-t)**.9+.00010)
                 hit,normal,index,distance=tree.find_nearest(target)
                 sideburns.data.vertices[side*125+j*5+i].co=hit+normal*(.0012+.00015*math.sin(i/4*math.pi))
     for loop in sideburns.data.loops:
         index=loop.vertex_index%125
-        sideburns.data.uv_layers.active.data[loop.index].uv=(index%5/4,index//5/24*.997)
+        sideburns.data.uv_layers.active.data[loop.index].uv=((513+index%5/4*510)/1024,index//5/24*.997)
     sideburns.data.update()
+    fringe=bpy.data.objects['剑修束发_侧扫前发']
+    fringe.data.materials[0]=feather
+    # 两区留出像素边距，避免双线性采样串入另一种裁切。
+    for data in fringe.data.uv_layers.active.data:
+        data.uv.x=(513+data.uv.x*510)/1024
 
     for obj in list(c.objects):
         if obj.name.startswith(('分层束发_底发_','分层束发_梳理发束_','分层束发_发际细丝_','分层束发_盘绕发束_')):
@@ -88,28 +101,30 @@ def groom(c,rig,tree,mats):
     for j in range(m+1):
         for i in range(n):
             theta=math.tau*i/n
-            phi=.003+(hairline(theta)+.002*math.sin(theta*53))*j/m
+            phi=.003+(hairline(theta)-.030+.002*math.sin(theta*53))*j/m
             scalp.vertex(point(theta,phi,.00115)[0],{'head':1},(i/n*12,j/m*.997))
     scalp.faces=[(j*n+i,(j+1)*n+i,(j+1)*n+(i+1)%n,j*n+(i+1)%n) for j in range(m) for i in range(n)]
-    scalp.build('分层束发_底发_剑修',c,feather,rig)
+    scalp.build('分层束发_底发_剑修',c,mats['hair'],rig)
     locks=Surface()
     for k in range(36):
         base=len(locks.vertices)
         origin=math.tau*k/36+.012*math.sin(k*2.3)
         for j in range(33):
-            t=j/32
+            # 发际边缘加密，渐隐带必须在实心底发的轮廓之外收尖。
+            t=(j/32)**2
             sweep=origin+.14*math.sin(origin)*t+.025*math.sin(t*math.tau)
             for i in range(7):
                 u=i/6
                 theta=sweep+(u-.5)*math.tau/36*1.12
                 phi=.035+(hairline(theta)-.035)*(1-t)
-                locks.vertex(point(theta,phi,.00130+.00038*math.sin(math.pi*u)*math.sin(math.pi*(.12+.8*t)))[0],{'head':1},(u,(1-t)*.997))
+                edge_span=.025/(hairline(theta)-.035)
+                fade=.997-.157*t/edge_span if t<edge_span else .84*(1-t)/(1-edge_span)
+                locks.vertex(point(theta,phi,.00155+.00048*math.sin(math.pi*u)*math.sin(math.pi*(.12+.8*t)))[0],{'head':1},((1+u*510)/1024,fade))
         locks.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(32) for i in range(6))
     obj=locks.build('分层束发_梳理发束_剑修',c,feather,rig)
     obj['发束数量']=36
     wisps=Surface()
-    for k in range(160):
-        theta=math.pi+math.pi*k/159+.003*math.sin(k*3.4)
+    for k,theta in enumerate(np.sort(rng.uniform(math.pi,math.tau,160))):
         points=[]
         for j in range(8):
             t=j/7
@@ -120,7 +135,7 @@ def groom(c,rig,tree,mats):
         for j,(p,normal) in enumerate(points):
             t=j/7
             tangent=(points[min(j+1,7)][0]-points[max(j-1,0)][0]).normalized()
-            radius=.00013*(1-t)**.7+.000018
+            radius=.000045*(1-t)**.7+.000008
             u=tangent.cross(normal).normalized()*radius
             rings.append((p,u,tangent.cross(u).normalized()*radius))
         wisps.loft(rings,lambda j,a:{'head':1},6)

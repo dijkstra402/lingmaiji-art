@@ -150,6 +150,33 @@ for name,mesh_name in [('hair_tail1','剑修束发_分束长发'),('hair_fringe0
     reset()
     assert np.max(np.abs(coordinates(obj)-original))<.00001,name+'复位不完整'
     hair_motion[name]=round(delta,6)
+band=bpy.data.objects['剑修束发_缚尾绦']
+root=bpy.data.objects['剑修束发_汇束发根']
+mesh=bmesh.new()
+mesh.from_mesh(root.data)
+assert not any(edge.is_boundary for edge in mesh.edges) and mesh.calc_volume(signed=True)>0,'汇束发根没有形成朝外的闭合发量，束绦内会露空'
+mesh.free()
+root.data.calc_loop_triangles()
+root_tree=BVHTree.FromPolygons([v.co for v in root.data.vertices],[tuple(t.vertices) for t in root.data.loop_triangles],all_triangles=True)
+direction=(rig.data.bones['hair_tail0'].tail_local-rig.data.bones['hair_tail0'].head_local).normalized()
+u=direction.cross(Vector((0,0,1))).normalized()
+v=direction.cross(u)
+for j in range(16):
+    origin=rig.data.bones['hair_tail0'].head_local+(u*math.cos(j*math.tau/16)+v*math.sin(j*math.tau/16))*.0175
+    assert all(root_tree.ray_cast(origin,direction*sign,.1)[0] is not None for sign in [-1,1]),'发根内部存在穿透空洞'
+mesh=bmesh.new()
+mesh.from_mesh(band.data)
+assert sum(edge.is_boundary for edge in mesh.edges)==64 and all(len(face.verts)==4 for face in mesh.faces),'束发绦不是开放薄环，封盖会横穿发束'
+mesh.free()
+thickness=next(m for m in band.modifiers if m.type=='SOLIDIFY')
+assert thickness.offset==-1 and thickness.thickness<.001,'束发绦内衬过厚或朝外'
+original=coordinates(band)
+rotate_world(rig,'hair_tail0',(1,0,0),math.radians(12))
+bpy.context.view_layer.update()
+transform=rig.pose.bones['hair_tail0'].matrix@rig.data.bones['hair_tail0'].matrix_local.inverted()
+assert np.max(np.abs(coordinates(band)-np.array([(transform@Vector(p))[:] for p in original])))<.00001,'束发绦没有完整跟随发根关节'
+reset()
+assert np.max(np.abs(coordinates(band)-original))<.00001,'束发绦复位不完整'
 
 expressions={}
 eye_samples={}
@@ -195,7 +222,7 @@ for label in ['眨眼','微笑','凝神']:
     scene.frame_set(1)
     assert np.max(np.abs(coordinates(body)-original))<.00001,'切回站立后残留了'+label+'表情'
     expressions[label]=round(delta,6)
-report={'骨骼数':187,'下牙列位移米':round(lower_delta,6),'发束位移米':hair_motion,'表情位移米':expressions,
+report={'骨骼数':187,'下牙列位移米':round(lower_delta,6),'发束位移米':hair_motion,'束发绦':'开放薄环，随发根关节变形与复位','汇束发根':'闭合外向体积，十六向内部覆盖','表情位移米':expressions,
         '眼球可见采样数':eye_samples,'中立与张嘴口腔可见性':oral_samples,'眉丝底卡中心覆盖率':round(core,4),
         '下唇与下巴口腔遮挡':'三种表情均通过','检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋头脸检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')

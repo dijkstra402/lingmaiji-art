@@ -186,7 +186,7 @@ public static class VerifyEmei
         var fabricDifference = 0f;
         var poseDifference = 0f;
         var swingPixels = Array.Empty<Color>();
-        for (var view = 0; view < 10; view++)
+        for (var view = 0; view < 11; view++)
         {
             var level = view < 3 ? view : 0;
             if (view == 3)
@@ -220,7 +220,7 @@ public static class VerifyEmei
                 camera.transform.position = point + new Vector3(0, .015f, .22f);
                 camera.transform.LookAt(point);
             }
-            if (view >= 8)
+            if (view >= 8 && view <= 9)
             {
                 var clip = view == 8 ? swingClip : jointClip;
                 clip.SampleAnimation(instance, clip.length / 2);
@@ -228,20 +228,27 @@ public static class VerifyEmei
                 camera.transform.position = new Vector3(-1, 1.85f, 2.1f);
                 camera.transform.LookAt(new Vector3(.04f, 1.43f, 0));
             }
+            if (view == 10)
+            {
+                jointClip.SampleAnimation(instance, 0);
+                camera.fieldOfView = 24;
+                camera.transform.position = new Vector3(-.95f, 1.75f, .35f);
+                camera.transform.LookAt(new Vector3(0, 1.71f, .02f));
+            }
             lod.ForceLOD(level);
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
-            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg", "emei-unity-fabric.jpg", "emei-unity-swing.jpg", "emei-unity-elbow.jpg" }[view - 3]), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg", "emei-unity-fabric.jpg", "emei-unity-swing.jpg", "emei-unity-elbow.jpg", "emei-unity-profile.jpg" }[view - 3]), image.EncodeToJPG(88));
             Assert.IsTrue(image.GetPixels().Count(c => c.r > .2f && c.g > .2f && c.b > .2f) > 10000, "本地渲染没有显示角色");
             if (view < 3)
             {
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > .15f && c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 1000, "渲染缺少青黛织物，可能仍显示临时着色器");
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > .55f && c.g > .55f && c.b > .5f) > 10000, "渲染缺少月白衣料");
             }
-            if (view >= 3 && view <= 5)
+            if ((view >= 3 && view <= 5) || view == 10)
                 Assert.IsTrue(image.GetPixels().Count(c => c.r > c.g * 1.05f && c.g > .25f) > 10000, "头脸或手部近景没有正确显示肤色");
             if (view == 6)
                 Assert.IsTrue(image.GetPixels().Count(c => c.b > c.r * 1.15f && c.g > c.r * 1.15f) > 10000, "云履近景没有显示青黛织物");
@@ -272,7 +279,7 @@ public static class VerifyEmei
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"挥剑方向\": \"右肘从肩外侧抬起\",\n  \"预览视角\": 10,\n  \"动作预览差异\": " + poseDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
+        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"挥剑方向\": \"右肘从肩外侧抬起\",\n  \"预览视角\": 11,\n  \"动作预览差异\": " + poseDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, "峨嵋Unity检查.json"), report);
         Debug.Log("Unity 本地回读、材质、距离层级、动作变形与静音渲染检查通过。");
     }
