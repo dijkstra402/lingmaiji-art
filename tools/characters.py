@@ -175,9 +175,9 @@ def make_clothes(c,rig,mats,kind):
           (1.32,.224,.113),(1.40,.21,.092),(1.435,.13,.073)]
     vertical_profile('内衫_立体裁片',[(z,x,y,0,-.002) for z,x,y in rows],mats[second],c,rig,
                      lambda j,a:torso_weight(rows[j][0]),40)
-    mantle=[(1.30,.245,.126,0,0),(1.36,.245,.124,0,0),(1.405,.212,.105,0,0),(1.45,.063,.058,0,0)]
+    mantle=[(1.30,.275,.14,0,0),(1.37,.285,.135,0,0),(1.43,.275,.12,0,0),(1.465,.063,.058,0,0)]
     vertical_profile('披肩_肩颈连接',mantle,mats[main],c,rig,lambda j,a:{'chest':1},48)
-    tube('披肩压边',[(.246*math.cos(t),.128*math.sin(t),1.301) for t in [j*math.tau/48 for j in range(49)]],
+    tube('披肩压边',[(.276*math.cos(t),.142*math.sin(t),1.301) for t in [j*math.tau/48 for j in range(49)]],
          [.0024]*49,mats['gold'],c,rig,lambda j,a:{'chest':1},8)
     for s,side in [(1,'L'),(-1,'R')]:
         skirt=[(1.045,.145,.104,0,0),(.96,.173,.124,0,0),(.82,.185,.145,0,0),
@@ -207,6 +207,11 @@ def make_clothes(c,rig,mats,kind):
                          lambda j,a:{('foot.'+side if j<3 else 'shin.'+side):1},32)
         vertical_profile('靴口织边.'+side,[(.345,.064,.055,s*.095,-.003),(.363,.064,.055,s*.095,-.003)],mats['gold'],c,rig,
                          lambda j,a:{'shin.'+side:1},32)
+        trouser_z=[.32,.39,.46,.50,.54,.65,.79,.91]
+        trouser_r=[.065,.067,.057,.058,.065,.086,.097,.090]
+        vertical_profile('贴身裤.'+side,[(z,r,r*.90,s*.095,-.012) for z,r in zip(trouser_z,trouser_r)],
+                         mats[second],c,rig,
+                         lambda j,a:blend_weights('shin.'+side,'thigh.'+side,max(0,min(1,(trouser_z[j]-.44)/.13))),24)
     vertical_profile('束腰织带',[(1.005,.153,.111,0,0),(1.065,.148,.109,0,0)],mats['leather'],c,rig,
                      lambda j,a:{'pelvis':1},48)
     for z in [1.009,1.060]:

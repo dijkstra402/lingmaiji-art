@@ -1,4 +1,5 @@
 """从已保存源文件渲染最新检查图，不重复生成资产。"""
+import math
 import sys
 from pathlib import Path
 
@@ -6,10 +7,23 @@ import bpy
 
 ROOT=Path(__file__).resolve().parents[1]
 key=sys.argv[sys.argv.index('--')+1]
-names={'courtyard':'青云庭院','characters':'角色检查','face':'头脸检查','modules':'模块总览'}
+names={'courtyard':'青云庭院','characters':'角色检查','face':'头脸检查','modules':'模块总览','pose':'角色检查'}
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_首批资产.blend'))
 bpy.context.window.scene=bpy.data.scenes[names[key]]
 scene=bpy.context.scene
+if key=='pose':
+    for rig in [o for o in bpy.data.objects if o.type=='ARMATURE']:
+        rig.pose.bones['shin.L'].rotation_mode='XYZ'
+        rig.pose.bones['shin.L'].rotation_euler.x=math.radians(65)
+        rig.pose.bones['forearm.L'].rotation_mode='XYZ'
+        rig.pose.bones['forearm.L'].rotation_euler.x=math.radians(-65)
+        rig.pose.bones['robe.L'].rotation_mode='XYZ'
+        rig.pose.bones['robe.L'].rotation_euler.x=math.radians(14)
+        for i in range(5):
+            for j in range(3):
+                bone=rig.pose.bones[f'finger{i}.{j}.R']
+                bone.rotation_mode='XYZ'
+                bone.rotation_euler.x=math.radians(50)
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)

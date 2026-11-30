@@ -26,6 +26,7 @@ for c in root.children:
     if not rigs:
         continue
     rig=rigs[0]
+    assert len([o for o in meshes if o.name.startswith('贴身裤.')])==2,'长袍开衩处缺少腿部内层服装'
     assert len(rig.data.bones)>=60,'人物骨骼不足'
     assert {'root','head','jaw','shin.L','shin.R','hand.L','hand.R','robe.L','robe.R'}<=set(rig.data.bones.keys()),'人物缺少关键关节'
     for obj in meshes:
