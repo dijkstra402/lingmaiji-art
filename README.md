@@ -50,6 +50,7 @@
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_tailoring.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_limbs.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_bracers.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_preview.py -- emei-front
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_exports.py
@@ -58,6 +59,8 @@
 预览支持 `emei-front`、`emei-back`、`emei-detail`、`emei-hem`、`emei-pose`、`emei-sword`，以及手背、握剑、云履近景 `emei-hand`、`emei-grip`、`emei-boots`。直接编辑使用“峨嵋剑修_编辑”与“云岫剑_编辑”场景。角色 GLB 位于 `assets/runtime/characters`；原点在剑格中心、剑尖朝正 Z 的独立武器位于 `assets/runtime/weapons`。
 
 头脸预览支持 `emei-face`、`emei-profile`、`emei-blink`、`emei-smile`、`emei-focus`。使用 `hair_tail0` 至 `hair_tail2` 调整后发，使用 `hair_fringe0.L/R` 与 `hair_fringe1.L/R` 调整前发。发束已经绑定并检查变形，实时物理仍需游戏端配置。
+
+内袖末段贴合人体，使用“内袖在护腕内收口”修改器和“内袖收口”组平滑裁切，袖口藏在护腕内。该组只控制显示，不参与骨骼权重；关闭修改器可编辑完整内衫，原有躯干和裤腿遮挡规则独立保留。
 
 当前仅制作成男外观，仍需人物定型、其他体型和布料物理。骨骼动作与抽样穿插检查均在本地运行，不能代替最终美术验收。
 

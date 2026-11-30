@@ -204,6 +204,35 @@ def dress(c,rig,mats):
         if .285<vertex.co.z<1.0:
             point,normal,index,distance=tree.find_nearest(vertex.co)
             vertex.co=point+normal*.006
+    cuff=under.vertex_groups.new(name='内袖收口')
+    cuff.add(list(range(len(under.data.vertices))),1,'REPLACE')
+    for side in ['L','R']:
+        elbow=rig.data.bones['lowerarm01.'+side].head_local
+        wrist=rig.data.bones['wrist.'+side].head_local
+        axis=(wrist-elbow).normalized()
+        for vertex in under.data.vertices:
+            d=vertex.co-elbow
+            t=d.dot(axis)/(wrist-elbow).length
+            radius=(d-axis*d.dot(axis)).length
+            if not .70<t<1.8 or radius>.12:
+                continue
+            if t>=1.15:
+                cuff.add([vertex.index],0,'REPLACE')
+                continue
+            point,normal,index,distance=tree.find_nearest(vertex.co)
+            blend=min(1,(t-.70)/.08)
+            blend=blend*blend*(3-2*blend)
+            vertex.co=vertex.co.lerp(point+normal*.0025,blend)
+            for index in [g.group for g in vertex.groups if under.vertex_groups[g.group].name in rig.data.bones]:
+                under.vertex_groups[index].remove([vertex.index])
+            for name,weight in project(point).items():
+                group=under.vertex_groups.get(name) or under.vertex_groups.new(name=name)
+                group.add([vertex.index],weight,'REPLACE')
+            cuff.add([vertex.index],max(0,min(1,.5+.955-(vertex.co-elbow).dot(axis)/(wrist-elbow).length)),'REPLACE')
+    cutoff=under.modifiers.new('内袖在护腕内收口','MASK')
+    cutoff.vertex_group=cuff.name
+    cutoff.threshold=.5
+    cutoff.use_smooth=True
     under.data.update()
     leg_coords=[vertex.co for vertex,row in zip(body.data.vertices,weights)
                 if sum(w for name,w in row.items() if name.startswith(('root','pelvis','upperleg','lowerleg')))>.3]
