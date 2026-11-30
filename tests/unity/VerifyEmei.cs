@@ -62,8 +62,12 @@ public static class VerifyEmei
         }
         Assert.IsTrue(rejected, "旧格式或无效透明方式必须明确拒绝导入");
         LingMaiJiImport.Import();
+        var modelImporter = (ModelImporter)AssetImporter.GetAtPath(LingMaiJiImport.ModelPath);
+        modelImporter.importNormals = ModelImporterNormals.Calculate;
+        modelImporter.SaveAndReimport();
         // 重复导入必须复用材质与预制体，不产生第二套资产。
         LingMaiJiImport.Import();
+        Assert.AreEqual(ModelImporterNormals.Import, ((ModelImporter)AssetImporter.GetAtPath(LingMaiJiImport.ModelPath)).importNormals, "重新导入没有恢复原始网格法线");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LingMaiJiImport.PrefabPath);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
@@ -88,6 +92,8 @@ public static class VerifyEmei
             var skinTop = mesh.sharedMesh.GetTriangles(skinSlot).Max(i => restPoints[i].y);
             Assert.IsTrue(skinTop > 1.815f && skinTop < 1.825f && Mathf.Abs(restPoints.Min(v => v.y)) < .001f, "Unity 人体米制尺寸或脚底位置错误");
             Assert.IsTrue(mesh.sharedMesh.boneWeights.All(w => Mathf.Abs(w.weight0 + w.weight1 + w.weight2 + w.weight3 - 1) < .0002f), "Unity 蒙皮权重错误");
+            var normals = mesh.sharedMesh.normals;
+            Assert.IsTrue(normals.Length == mesh.sharedMesh.vertexCount && normals.All(v => Mathf.Abs(v.sqrMagnitude - 1) < .001f), "Unity 网格法线缺失或不是单位向量");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.name == "Universal Render Pipeline/Lit"), "材质未转换到 URP");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.isSupported), "URP 材质不能在本机渲染");
         }
@@ -308,7 +314,7 @@ public static class VerifyEmei
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"挥剑方向\": \"右肘从肩外侧抬起\",\n  \"预览视角\": 13,\n  \"动作预览差异\": " + poseDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"飘带位置修正\": \"行走与奔跑实际骨骼位移通过\",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
+        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"挥剑方向\": \"右肘从肩外侧抬起\",\n  \"预览视角\": 13,\n  \"动作预览差异\": " + poseDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"飘带位置修正\": \"行走与奔跑实际骨骼位移通过\",\n  \"网格法线\": \"原始法线、单位向量与导入恢复通过\",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, "峨嵋Unity检查.json"), report);
         Debug.Log("Unity 本地回读、材质、距离层级、动作变形与静音渲染检查通过。");
     }

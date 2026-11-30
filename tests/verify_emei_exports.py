@@ -17,7 +17,8 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
     assert raw[:4]==b'glTF','游戏文件不是有效 GLB'
     length=struct.unpack_from('<I',raw,12)[0]
     data=json.loads(raw[20:20+length])
-    for accessor in data['accessors']:
+    normal_accessors={p['attributes']['NORMAL'] for mesh in data['meshes'] for p in mesh['primitives']}
+    for index,accessor in enumerate(data['accessors']):
         if accessor['componentType']!=5126:
             continue
         view=data['bufferViews'][accessor['bufferView']]
@@ -26,6 +27,8 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         for i in range(accessor['count']):
             values=struct.unpack_from('<'+str(size)+'f',raw,offset+i*view.get('byteStride',size*4))
             assert all(math.isfinite(value) for value in values),'游戏文件含非有限的几何、蒙皮或动作数值'
+            if index in normal_accessors:
+                assert abs(sum(value*value for value in values)-1)<.0005,'游戏文件角点法线没有保持单位长度'
     assert all('bufferView' in image for image in data.get('images',[])),'导出贴图没有内嵌'
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(path))
@@ -157,7 +160,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         assert not data.get('skins') and not data.get('animations'),'独立武器混入了角色骨架或动作'
         assert not any(o.type=='ARMATURE' for o in bpy.context.scene.objects),'独立武器回读依赖骨架'
         assert any('四面开刃' in n['name'] for n in nodes),'独立武器缺少剑刃'
-    reports.append({'文件':relative,'大小字节':len(raw),'回读网格数':len(nodes),'浮点数据':'全部有限','检查结果':'通过'})
+    reports.append({'文件':relative,'大小字节':len(raw),'回读网格数':len(nodes),'浮点数据':'全部有限','法线数据':'全部单位向量','检查结果':'通过'})
     if skinned:
         reports[-1]['表情回读位移米']=expression_deltas
         reports[-1]['三级三角面']=triangles

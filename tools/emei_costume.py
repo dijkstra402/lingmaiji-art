@@ -450,6 +450,8 @@ def dress(c,rig,mats):
             plate=armor.build('守脉袍_叠叶肩甲',c,mats['silver'],rig)
             thickness=plate.modifiers.new('甲片厚度','SOLIDIFY')
             thickness.thickness=.0016
+            normals=plate.modifiers.new('甲片面积加权法线','WEIGHTED_NORMAL')
+            normals.mode='FACE_AREA'
             trim.build('守脉袍_肩甲包边',c,mats['gold'],rig)
         u=(wrist-elbow).normalized().cross(Vector((0,1,0))).normalized()
         v=(wrist-elbow).normalized().cross(u).normalized()

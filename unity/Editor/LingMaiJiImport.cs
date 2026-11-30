@@ -48,6 +48,7 @@ public static class LingMaiJiImport
         var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
         importer.animationType = ModelImporterAnimationType.Generic;
         importer.importAnimation = true;
+        importer.importNormals = ModelImporterNormals.Import;
         importer.animationCompression = ModelImporterAnimationCompression.Off;
         importer.optimizeGameObjects = false;
         importer.globalScale = 1;

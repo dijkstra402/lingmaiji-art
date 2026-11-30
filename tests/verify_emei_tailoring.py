@@ -1,9 +1,10 @@
-"""检查开放袖口、袖面自交及两种蒙皮下的臂部覆盖和肩甲贴合。"""
+"""检查开放袖口、袖面自交、肩甲法线及两种蒙皮下的臂部覆盖。"""
 import json
 from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -31,8 +32,26 @@ for side in ['L','R']:
     assert thickness.material_offset==1 and thickness.offset==-1,'内衬厚度没有朝内'
     thickness.show_viewport=False
 plate=bpy.data.objects['守脉袍_叠叶肩甲']
-next(m for m in plate.modifiers if m.type=='SOLIDIFY').show_viewport=False
+normal=next(m for m in plate.modifiers if m.type=='WEIGHTED_NORMAL')
+assert normal.mode=='FACE_AREA' and plate.modifiers.find(normal.name)>next(i for i,m in enumerate(plate.modifiers) if m.type=='SOLIDIFY'),'甲片法线没有在厚度之后按面积计算'
 graph=bpy.context.evaluated_depsgraph_get()
+normal_records=[]
+for active in [False,True,False,True]:
+    normal.show_viewport=active
+    graph.update()
+    evaluated=plate.evaluated_get(graph)
+    mesh=evaluated.to_mesh()
+    coordinates=np.array([v.co[:] for v in mesh.vertices])
+    vectors=np.array([n.vector[:] for n in mesh.corner_normals])
+    assert mesh.has_custom_normals==active,'甲片法线修改器开关没有改变实际结果'
+    assert np.all(np.isfinite(vectors)) and np.max(np.abs(np.linalg.norm(vectors,axis=1)-1))<.00001,'甲片角点法线无效或没有保持单位长度'
+    normal_records.append((coordinates,vectors))
+    evaluated.to_mesh_clear()
+assert all(np.array_equal(record[0],normal_records[0][0]) for record in normal_records),'面积法线改变了甲片几何'
+assert np.array_equal(normal_records[0][1],normal_records[2][1]) and np.array_equal(normal_records[1][1],normal_records[3][1]),'甲片法线切换后不能恢复'
+normal_delta=float(np.linalg.norm(normal_records[0][1]-normal_records[1][1],axis=1).max())
+assert normal_delta>.1,'面积法线没有修正薄边对外表面高光的影响'
+next(m for m in plate.modifiers if m.type=='SOLIDIFY').show_viewport=False
 reports={}
 failures=[]
 for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
@@ -101,5 +120,5 @@ for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
             failures.append(mode+label+'肩甲间距：'+str([min(armor_gaps),max(armor_gaps)]))
         reports[mode][label]={'臂部最小间距米':round(min(arm_gaps),6),'袖面自交':self_intersections,'袖缘间距米':[round(min(cuff_gaps),6),round(max(cuff_gaps),6)],'肩甲间距米':[round(min(armor_gaps),6),round(max(armor_gaps),6)]}
 assert not failures,'\n'.join(failures)
-(ROOT/'docs/峨嵋肩袖检查.json').write_text(json.dumps({'袖口':'两端开放、内衬厚度向内','自交检查':'完整袖面三角形，排除共享顶点的相邻面','臂部覆盖':'两侧各二十五圈、每圈六十四点','姿态间距':reports,'检查结果':'通过','美术状态':'待继续打磨'},ensure_ascii=False,indent=2)+'\n')
+(ROOT/'docs/峨嵋肩袖检查.json').write_text(json.dumps({'袖口':'两端开放、内衬厚度向内','自交检查':'完整袖面三角形，排除共享顶点的相邻面','臂部覆盖':'两侧各二十五圈、每圈六十四点','甲片面积法线':{'几何变化米':0,'最大角点法线变化':round(normal_delta,6),'法线长度':'单位向量','开关与复位':'通过'},'姿态间距':reports,'检查结果':'通过','美术状态':'待继续打磨'},ensure_ascii=False,indent=2)+'\n')
 print('开放袖口、内衬、完整袖面自交、臂部覆盖与两种蒙皮的八十个姿态检查通过。')
