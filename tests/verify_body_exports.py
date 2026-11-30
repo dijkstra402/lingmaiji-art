@@ -16,6 +16,9 @@ for path in paths:
     data=json.loads(raw[20:20+length])
     assert len(data['skins'])==1 and len(data['skins'][0]['joints'])==164,'游戏文件缺少完整骨骼'
     assert len(data.get('animations',[]))==8,'游戏文件缺少基础动作'
+    stand=next(a for a in data['animations'] if a['name'].endswith('站立'))
+    targets={data['nodes'][channel['target']['node']]['name'] for channel in stand['channels']}
+    assert {'upperleg01.L','upperleg01.R','jaw','root_motion'}<=targets,'站立导出缺少姿态复位通道'
     assert any('COLOR_0' in p['attributes'] for m in data['meshes'] for p in m['primitives']),'面部绘色未导出'
     assert data.get('images') and all('bufferView' in image for image in data['images']),'游戏贴图没有内嵌'
     eye_material=next(m for m in data['materials'] if m['name']=='棕色眼球_CC0')

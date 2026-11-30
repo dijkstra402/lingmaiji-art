@@ -120,6 +120,15 @@ for key,label,sex,young,height in PROFILES:
                 evaluated.to_mesh_clear()
             assert min(minimum)>-.001,'倒地动作穿过地面'
             loops['倒地最低点米']=round(min(minimum),6)
+    for previous,frame in [('奔跑',7),('关节检查',13),('倒地',25)]:
+        rig.animation_data.action=bpy.data.actions[rig.name+'_'+previous]
+        rig.animation_data.action_slot=rig.animation_data.action.slots[0]
+        scene.frame_set(frame)
+        rig.animation_data.action=bpy.data.actions[rig.name+'_站立']
+        rig.animation_data.action_slot=rig.animation_data.action.slots[0]
+        scene.frame_set(1)
+        assert all(rig.pose.bones[name].rotation_quaternion.angle<.0001 for name in ['upperleg01.L','upperleg01.R','lowerleg01.L','jaw','root_motion']),'切回站立时残留了前一个动作的姿态'
+        assert rig.pose.bones['root_motion'].location.length<.0001,'切回站立时残留了倒地的根骨骼位移'
     rig.animation_data_clear()
     for bone in rig.pose.bones:
         bone.rotation_quaternion=(1,0,0,0)

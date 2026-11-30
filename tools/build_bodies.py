@@ -260,7 +260,7 @@ def actions(rig):
                             direction=rig.data.bones[name].tail_local-rig.data.bones[name].head_local
                             axis=direction.normalized().cross(Vector((0,-1,0))).normalized()
                             rotate_world(rig,name,axis,strength*.9)
-            for name in sorted(keyed):
+            for name in sorted(set(rig.pose.bones.keys()) if frame in [1,25] else keyed):
                 bone=rig.pose.bones[name]
                 bone.keyframe_insert('rotation_quaternion',frame=frame,group=bone.name)
                 if bone.name=='root_motion':
