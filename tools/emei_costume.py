@@ -6,8 +6,8 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
 
-from geometry import Surface,box,ellipsoid,stroke,tube,vertical_profile
-from human_topology import bind_surface,normalized,surface_projector
+from geometry import Surface,box,ellipsoid,stroke
+from human_topology import normalized,surface_projector
 from emei_tailoring import tailor_sleeves
 from emei_footwear import make_boots
 from emei_drape import drape_coat,prepare_coat
@@ -34,10 +34,11 @@ def add_costume_bones(rig):
                 bone.head,bone.tail=a,b
                 bone.parent=rig.data.edit_bones[parent]
                 parent=bone.name
-        for j,(a,b) in enumerate([(.99,.71),(.71,.43)]):
+        for j in range(2):
             bone=rig.data.edit_bones.new(f'sash{j}.{side}')
-            bone.head=(sign*(.16 if j==0 else .20),-.12,a)
-            bone.tail=(sign*(.20 if j==0 else .25),-.16,b)
+            reference=rig.data.edit_bones[f'cloth_front{j}.{side}']
+            bone.head,bone.tail=reference.head,reference.tail
+            bone.roll=reference.roll
             bone.parent=rig.data.edit_bones['root' if j==0 else f'sash0.{side}']
     direction=(rig.data.edit_bones['finger2-1.R'].head-rig.data.edit_bones['finger5-1.R'].head).normalized()
     grip=rig.data.edit_bones['finger3-1.R'].head+Vector((.04346162,.01562268,-.00682092))
@@ -98,7 +99,17 @@ def dress(c,rig,mats):
             torso[target]=torso.get(target,0)+weight
         torso_weights.append(torso)
     coat_bind,_=surface_projector(body,torso_weights,[tuple(t.vertices) for t in body.data.loop_triangles])
-    bind_surface(coat,coat_bind)
+    for vertex in coat.data.vertices:
+        row=coat_bind(vertex.co)
+        waist=max(0,min(1,(1.11-vertex.co.z)/.06))
+        waist=waist*waist*(3-2*waist)
+        row={name:weight*(1-waist) for name,weight in row.items()}
+        row['root']=row.get('root',0)+waist
+        for name,weight in normalized(row).items():
+            if weight==0:
+                continue
+            group=coat.vertex_groups.get(name) or coat.vertex_groups.new(name=name)
+            group.add([vertex.index],weight,'REPLACE')
     coat.data.calc_loop_triangles()
     coat_weights=[{coat.vertex_groups[g.group].name:g.weight for g in v.groups} for v in coat.data.vertices]
     coat_project,coat_tree=surface_projector(coat,coat_weights,[tuple(t.vertices) for t in coat.data.loop_triangles])
@@ -274,7 +285,8 @@ def dress(c,rig,mats):
             return Vector(((radius+fold+lift)*math.cos(angle),(radius+fold+lift)*math.sin(angle),.991-.72*t+.016*math.cos(angle*2)*t*t))
         def row_weight(t,angle):
             row=project(point(t,angle))
-            waist=max(0,1-t/.07)
+            waist=max(0,1-t/.16)
+            waist=waist*waist*(3-2*waist)
             upper=sum(w for name,w in row.items() if name.startswith('upperleg'))*(1-waist)
             lower=sum(w for name,w in row.items() if name.startswith(('lowerleg','foot','toe')))*(1-waist)
             return {'root':1-upper-lower,f'cloth_{label}0.{side}':upper,f'cloth_{label}1.{side}':lower}
@@ -315,14 +327,39 @@ def dress(c,rig,mats):
     sash_trim=Surface()
     for sign,side in [(1,'L'),(-1,'R')]:
         base=len(sash.vertices)
+        panel=bpy.data.objects['守脉袍_独立袍片_front.'+side]
+        panel.data.calc_loop_triangles()
+        panel_weights=[{panel.vertex_groups[g.group].name:g.weight for g in vertex.groups} for vertex in panel.data.vertices]
+        front_project,front_tree=surface_projector(panel,panel_weights,[tuple(t.vertices) for t in panel.data.loop_triangles])
+
+        def sash_point(t,u):
+            top=Vector((sign*.159+(u-.5)*.052,-.123,.998-.018*math.cos((u-.5)*math.pi)))
+            point,normal,index,distance=coat_tree.ray_cast(Vector((sign*.112+(u-.5)*.052,-.5,1.014)),Vector((0,1,0)),1)
+            anchor=point+normal*.0085
+            blend=min(1,t/.14)
+            blend=1-blend*blend*(3-2*blend)
+            hanging=Vector((sign*(.159+.092*t+.009*math.sin(t*math.tau))+(u-.5)*.052,
+                            -.123-.063*t-.007*math.sin(t*math.pi),.998-.57*t-.018*math.cos((u-.5)*math.pi)))
+            result=hanging+(anchor-top)*blend
+            point,normal,index,distance=front_tree.find_nearest(result)
+            result+=normal*max(0,.012-(result-point).dot(normal))
+            if result.z>=.987:
+                point,normal,index,distance=coat_tree.ray_cast(Vector((result.x,-.5,result.z)),Vector((0,1,0)),1)
+                result=point+normal*.0085
+            return result
+
+        def sash_weight(t):
+            point=sash_point(t,.5)
+            if point.z>=.985:
+                return {'root':1}
+            return {name.replace('cloth_front','sash'):weight for name,weight in front_project(point).items()}
+
         for j in range(29):
             t=j/28
             for k in range(7):
                 u=k/6
-                p=(sign*(.159+.092*t+.009*math.sin(t*math.tau))+(u-.5)*.052,
-                   -.123-.063*t-.007*math.sin(t*math.pi),.998-.57*t-.018*math.cos((u-.5)*math.pi))
-                row={f'sash0.{side}':1-max(0,(t-.45)/.55),f'sash1.{side}':max(0,(t-.45)/.55)}
-                sash.vertex(p,row,(u,t))
+                point=sash_point(t,u)
+                sash.vertex(point,sash_weight(t),(u,t))
         sash.faces.extend((base+j*7+k,base+(j+1)*7+k,base+(j+1)*7+k+1,base+j*7+k+1) for j in range(28) for k in range(6))
         for k in [0,6]:
             points=[Vector(sash.vertices[base+j*7+k])+Vector((0,-.001,0)) for j in range(29)]
@@ -330,16 +367,30 @@ def dress(c,rig,mats):
             stroke(sash_trim,points,.001,lambda j:rows[j],6)
     obj=sash.build('守脉袍_双飘带',c,mats['mountain_blue'],rig)
     obj['部位']='腰带'
+    obj['带端结构']='带端藏入腰带，根部固定于腰骨，向下平滑过渡至双段飘带关节'
+    thickness=obj.modifiers.new('飘带向内厚度','SOLIDIFY')
+    thickness.thickness=.0012
+    thickness.offset=-1
     sash_trim.build('守脉袍_飘带缉线',c,mats['silver'],rig)
 
     belt_obj=next(o for o in c.objects if o.name.startswith('守脉袍_束腰'))
-    for vertex in belt_obj.data.vertices:
-        point,normal,index,distance=coat_tree.find_nearest(vertex.co)
-        vertex.co=point+normal*.008
-    belt_obj.data.update()
+    bpy.data.objects.remove(belt_obj,do_unlink=True)
+    waistband=Surface()
+    for j in range(9):
+        z=.987+.061*j/8
+        for k in range(64):
+            a=k/64*math.tau
+            point,normal,index,distance=coat_tree.ray_cast(Vector((0,.015,z)),Vector((math.cos(a),math.sin(a),0)),1)
+            waistband.vertex(point+normal*.014,{'root':1},(k/64,j/8))
+    waistband.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(8) for k in range(64)]
+    belt_obj=waistband.build('守脉袍_束腰',c,mats['mountain_blue'],rig)
+    belt_obj['部位']='腰带'
+    thickness=belt_obj.modifiers.new('束腰向内厚度','SOLIDIFY')
+    thickness.thickness=.002
+    thickness.offset=-1
     belt=Surface()
-    for ring in [0,1]:
-        vertices=[belt_obj.data.vertices[ring*48+j%48] for j in range(49)]
+    for ring in [0,8]:
+        vertices=[belt_obj.data.vertices[ring*64+j%64] for j in range(65)]
         points=[v.co+v.normal*.0018 for v in vertices]
         rows=[{belt_obj.vertex_groups[g.group].name:g.weight for g in v.groups} for v in vertices]
         stroke(belt,points,.0015,lambda j:rows[j],8)

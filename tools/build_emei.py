@@ -48,9 +48,12 @@ def secondary_actions(rig,actions,scene):
                 for j in [0,1]:
                     name=f'sash{j}.{side}'
                     rig.pose.bones[name].rotation_mode='QUATERNION'
-                    rig.pose.bones[name].rotation_quaternion=(1,0,0,0)
-                    rotate_world(rig,name,(1,0,0),math.sin(phase)*sign*(.07 if j==0 else .10))
+                    rig.pose.bones[name].rotation_quaternion=rig.pose.bones[f'cloth_front{j}.{side}'].rotation_quaternion.copy()
+                    rotate_world(rig,name,(1,0,0),math.sin(phase)*sign*(.006 if j==0 else .010))
+                    offset=abs(math.sin(phase))*(1 if label=='奔跑' else .625 if label=='行走' else 0) if j==0 else 0
+                    rig.pose.bones[name].location=rig.data.bones[name].matrix_local.to_3x3().inverted()@Vector((0,-.010*offset,-.020*offset))
                     rig.pose.bones[name].keyframe_insert('rotation_quaternion',frame=frame,group=name)
+                    rig.pose.bones[name].keyframe_insert('location',frame=frame,group=name)
             for name,rotation in grip.items():
                 rig.pose.bones[name].rotation_mode='QUATERNION'
                 rig.pose.bones[name].rotation_quaternion=rotation
