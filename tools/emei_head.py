@@ -26,6 +26,15 @@ def refine_head(c,rig,mats):
         p.y-=.0024*math.exp(-(p.x/.014)**2-((p.z-eye.z+.021)/.035)**2)*front
         p.y-=.0022*math.exp(-((abs(p.x)-.052)/.027)**2-((p.z-eye.z+.026)/.026)**2)*front
         p.y-=.0025*math.exp(-(p.x/.035)**2-((p.z-eye.z+.125)/.025)**2)*front
+        wing=math.exp(-((abs(p.x)-.020)/.016)**2-((p.z-1.649)/.018)**2)*front
+        p.x*=1-.075*wing
+        p.y+=.0010*wing
+        mouth=math.exp(-(p.x/.033)**4-((p.z-1.619)/.014)**2)*front
+        p.z=1.619+(p.z-1.619)*(1-.08*mouth)
+        p.y-=.0006*math.exp(-(p.x/.025)**4-((p.z-1.612)/.005)**2)*front
+        p.z+=.0007*math.exp(-((abs(p.x)-.026)/.009)**2-((p.z-1.618)/.009)**2)*front
+        lid=math.exp(-((abs(p.x)-.035)/.025)**2)
+        p.z-=.0007*lid*math.exp(-((p.z-eye.z-.008)/.010)**2)*front
     body.data.update()
     body.data.calc_loop_triangles()
     weights=[{body.vertex_groups[g.group].name:g.weight for g in v.groups if body.vertex_groups[g.group].name in rig.data.bones} for v in body.data.vertices]
@@ -103,7 +112,7 @@ def refine_head(c,rig,mats):
         for j in range(41):
             t=j/40
             x=sign*(.013+.057*t)
-            z=eye.z+.028+.003*math.sin(t*math.pi)-.004*t
+            z=eye.z+.025+.006*math.sin(t*math.pi*.85)+.003*t
             width=.0001+(.001+.0045*math.sin(math.pi*(.08+.88*t))**.7*(1-.5*t))*(1-t)**.35
             for k in range(5):
                 p,n,index,distance=tree.ray_cast(Vector((x,eye.y-.22,z+(k/4-.5)*width)),Vector((0,1,0)),.5)
@@ -114,7 +123,7 @@ def refine_head(c,rig,mats):
         for j in range(96):
             t=j/95
             x=sign*(.014+.055*t)
-            z=eye.z+.0275+.003*math.sin(t*math.pi)-.004*t+.0009*math.sin(j*2.4)
+            z=eye.z+.0247+.006*math.sin(t*math.pi*.85)+.003*t+.0006*math.sin(j*2.4)
             p,n,index,distance=tree.ray_cast(Vector((x,eye.y-.22,z)),Vector((0,1,0)),.5)
             tip=p+Vector((sign*.0014,0,.0016+.0009*math.sin(t*math.pi)))
             stroke(strands,[p+n*.00045,p.lerp(tip,.65)+n*.00055,tip+n*.00035],.00012,lambda k:project(p),4)
@@ -152,9 +161,10 @@ def refine_head(c,rig,mats):
             p=body.data.vertices[body.data.loops[i].vertex_index].co
             color=Vector((.57,.32,.21))
             if p.z>1.56 and p.y<-.105:
-                lips=math.exp(-(p.x/.029)**4-((p.z-1.620)/.0075)**2)
+                lips=max(math.exp(-(p.x/.027)**4-((p.z-1.624)/.0045)**2),
+                         math.exp(-(p.x/.027)**4-((p.z-1.612)/.0045)**2))
                 cheek=math.exp(-((abs(p.x)-.052)/.029)**2-((p.z-1.667)/.027)**2)
-                color=color.lerp(Vector((.38,.13,.105)),lips*.68)
+                color=color.lerp(Vector((.42,.19,.15)),lips*.48)
                 color=color.lerp(Vector((.60,.28,.20)),cheek*.12)
             body.data.color_attributes['面部艺术色'].data[i].color=(*color,1)
     shader=body.data.materials[0].node_tree.nodes.get('Principled BSDF')

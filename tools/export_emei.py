@@ -37,7 +37,7 @@ if args.format=='glb':
     path=out/(c.name+'.glb')
     bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',use_selection=True,export_skins=True,
                              use_active_scene=True,export_animations=True,export_anim_single_armature=False,
-                             export_animation_mode='ACTIONS',export_apply=False,export_vertex_color='NONE')
+                             export_animation_mode='ACTIONS',export_force_sampling=True,export_apply=False,export_vertex_color='NONE')
     separate_lod_scenes(path)
     catalog=json.loads((ROOT/'catalogs/emei.json').read_text())
     catalog['运行时']={'层级三角面':[len(o.data.loop_triangles) for o in levels],'蒙皮网格数':3,
@@ -48,7 +48,7 @@ if args.format=='fbx':
     for track in rig.animation_data.nla_tracks:
         track.mute=False
     bpy.ops.export_scene.fbx(filepath=str(out/(c.name+'.fbx')),use_selection=True,object_types={'MESH','ARMATURE'},
-                            add_leaf_bones=False,bake_anim=True,bake_anim_use_nla_strips=True,bake_anim_use_all_actions=False,
+                            add_leaf_bones=False,bake_anim=True,bake_anim_use_all_bones=True,bake_anim_use_nla_strips=True,bake_anim_use_all_actions=False,
                             bake_anim_simplify_factor=0,axis_forward='-Z',axis_up='Y',apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
                             use_mesh_modifiers=True,path_mode='COPY',embed_textures=True)
 if args.format=='glb':

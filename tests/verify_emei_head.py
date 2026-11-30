@@ -23,7 +23,7 @@ rig=next(o for o in c.objects if o.type=='ARMATURE')
 body=next(o for o in c.objects if o.name.startswith('连续人体_'))
 eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
 assert len([a for a in bpy.data.actions if a.name.startswith(rig.name+'_')])==11,'缺少基础动作或三种表情'
-assert len(rig.data.bones)==185,'发束关节不完整'
+assert len(rig.data.bones)==187,'发束关节不完整'
 upper=bpy.data.objects['剑修口腔_上颌牙列']
 lower=bpy.data.objects['剑修口腔_下颌牙列']
 assert upper['牙齿数量']==16 and lower['牙齿数量']==16,'上下牙列不完整'
@@ -148,7 +148,7 @@ for label in ['眨眼','微笑','凝神']:
     scene.frame_set(1)
     assert np.max(np.abs(coordinates(body)-original))<.00001,'切回站立后残留了'+label+'表情'
     expressions[label]=round(delta,6)
-report={'骨骼数':185,'下牙列位移米':round(lower_delta,6),'发束位移米':hair_motion,'表情位移米':expressions,
+report={'骨骼数':187,'下牙列位移米':round(lower_delta,6),'发束位移米':hair_motion,'表情位移米':expressions,
         '眼球可见采样数':eye_samples,'下唇与下巴口腔遮挡':'三种表情均通过','检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋头脸检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('口腔、发束、三种表情、闭眼遮挡与切换复位检查通过。')

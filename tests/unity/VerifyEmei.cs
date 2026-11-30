@@ -134,6 +134,16 @@ public static class VerifyEmei
             Assert.IsTrue(sample.vertices.Where((v, i) => Vector3.Distance(v, start[i]) > .0001f).Count() == 0, "Unity 动作没有复位：" + label);
             UnityEngine.Object.DestroyImmediate(sample);
         }
+        var jointClip = clips.Single(c => c.name.Contains("关节检查"));
+        jointClip.SampleAnimation(instance, jointClip.length / 2);
+        Quaternion DeformRotation(string name)
+        {
+            var index = Array.FindIndex(meshes[0].bones, bone => bone.name == name);
+            Assert.IsTrue(index >= 0, "游戏模型缺少袖肘关节：" + name);
+            return (meshes[0].bones[index].localToWorldMatrix * meshes[0].sharedMesh.bindposes[index]).rotation;
+        }
+        Assert.IsTrue(Quaternion.Angle(DeformRotation("sleeve_elbow.L"), Quaternion.Slerp(DeformRotation("upperarm02.L"), DeformRotation("lowerarm01.L"), .5f)) < .1f, "游戏端没有保留袖肘半角动作");
+        jointClip.SampleAnimation(instance, 0);
         var camera = new GameObject("本地静音预览相机").AddComponent<Camera>();
         camera.transform.position = new Vector3(-3, 2.9f, 6);
         camera.transform.LookAt(new Vector3(0, 1, 0));
@@ -148,6 +158,9 @@ public static class VerifyEmei
         light.color = new Color(1, .9f, .8f);
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(.25f, .3f, .35f);
+        var ambient = new SphericalHarmonicsL2();
+        ambient.AddAmbientLight(new Color(.22f, .26f, .30f));
+        RenderSettings.ambientProbe = ambient;
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         Directory.CreateDirectory(output);
         var target = new RenderTexture(960, 960, 24) { antiAliasing = 4 };

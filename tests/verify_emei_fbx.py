@@ -12,7 +12,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=str(path))
 rig=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
 meshes=sorted([o for o in bpy.context.scene.objects if o.type=='MESH'],key=lambda o:o.name)
-assert len(meshes)==3 and len(rig.data.bones)==185,'FBX 的三级网格或关节缺失'
+assert len(meshes)==3 and len(rig.data.bones)==187,'FBX 的三级网格或关节缺失'
 assert len(bpy.data.actions)==11,'FBX 没有保存十一种独立动作'
 for record in spec['materials']:
     if not record['texture']:
@@ -44,6 +44,16 @@ for obj in meshes:
     assert 1.95<height<1.97,'FBX 米制尺寸或坐标方向错误'
     assert abs(min(p.z for p in points))<.001,'FBX 脚底没有位于地面'
 rig.animation_data_create()
+action=next(a for a in bpy.data.actions if '关节检查' in a.name)
+rig.animation_data.action=action
+rig.animation_data.action_slot=action.slots[0]
+bpy.context.scene.frame_set(13)
+support=rig.pose.bones['sleeve_elbow.L']
+elbow=rig.pose.bones['lowerarm01.L']
+parent=elbow.parent
+expected=(parent.matrix@parent.bone.matrix_local.inverted()).to_quaternion().slerp((elbow.matrix@elbow.bone.matrix_local.inverted()).to_quaternion(),.5)
+actual=(support.matrix@support.bone.matrix_local.inverted()).to_quaternion()
+assert abs(expected.dot(actual))>.99999,'FBX 没有烘焙袖肘支撑约束'
 deltas={}
 for obj in meshes:
     skin_slot=next(i for i,m in enumerate(obj.data.materials) if m.name=='剑修_皮肤')
@@ -62,7 +72,7 @@ for obj in meshes:
         assert delta>.0005,'FBX 的'+label+'没有驱动实际面部'
         assert np.max(np.abs(coordinates[2]-coordinates[0]))<.00002,'FBX 表情没有复位'
         deltas[obj.name+'_'+label]=round(delta,6)
-report={'文件':path.name,'大小字节':path.stat().st_size,'三级三角面':triangles,'关节':185,'独立动作':11,
+report={'文件':path.name,'大小字节':path.stat().st_size,'三级三角面':triangles,'关节':187,'独立动作':11,
         '面部动作回读位移米':deltas,'材质数':len(spec['materials']),'内嵌图片':'逐材质路径与回读检查通过','检查结果':'通过'}
 (ROOT/'docs/峨嵋FBX检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('FBX 的三级网格、米制尺寸、四影响蒙皮、独立动作与完整内嵌贴图检查通过。')

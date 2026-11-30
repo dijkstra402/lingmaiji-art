@@ -3,11 +3,13 @@ import math
 
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Vector
 from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
 
 from geometry import Surface,box,ellipsoid,stroke,tube,vertical_profile
-from human_topology import bind_surface,surface_projector
+from human_topology import bind_surface,normalized,surface_projector
+from emei_tailoring import tailor_sleeves
 
 
 def add_costume_bones(rig):
@@ -15,6 +17,12 @@ def add_costume_bones(rig):
     rig.select_set(True)
     bpy.ops.object.mode_set(mode='EDIT')
     for sign,side in [(1,'L'),(-1,'R')]:
+        elbow=rig.data.edit_bones['lowerarm01.'+side]
+        support=rig.data.edit_bones.new('sleeve_elbow.'+side)
+        support.head=elbow.head
+        support.tail=elbow.tail
+        support.roll=elbow.roll
+        support.parent=elbow.parent
         for label in ['front','back']:
             parent='root'
             hip=rig.data.edit_bones['upperleg01.'+side].head.copy()
@@ -40,6 +48,14 @@ def add_costume_bones(rig):
     bone.head,bone.tail=(.19,.18,1.52),(-.16,.18,.64)
     bone.parent=rig.data.edit_bones['spine01']
     bpy.ops.object.mode_set(mode='OBJECT')
+    for side in ['L','R']:
+        constraint=rig.pose.bones['sleeve_elbow.'+side].constraints.new('COPY_ROTATION')
+        constraint.name='袖肘半角支撑'
+        constraint.target=rig
+        constraint.subtarget='lowerarm01.'+side
+        constraint.target_space='LOCAL'
+        constraint.owner_space='LOCAL'
+        constraint.influence=.5
     rig.select_set(False)
 
 
@@ -68,6 +84,7 @@ def dress(c,rig,mats):
             obj['部位']='鞋'
         if obj.name.startswith('训练服_'):
             obj.name=obj.name.replace('训练服_','守脉袍_')
+    tailor_sleeves(c,rig,mats,project,tree)
     coat=next(o for o in c.objects if o.name.startswith('守脉袍_交领上衣'))
     bm=bmesh.new()
     bm.from_mesh(coat.data)
@@ -309,13 +326,41 @@ def dress(c,rig,mats):
         u=direction.cross(Vector((0,1,0))).normalized()
         v=direction.cross(u).normalized()
         if side=='L':
+            sleeve=bpy.data.objects['守脉袍_宽袖.'+side]
+            sleeve.data.calc_loop_triangles()
+            sleeve_weights=[{sleeve.vertex_groups[g.group].name:g.weight for g in vertex.groups} for vertex in sleeve.data.vertices]
+            sleeve_project,sleeve_tree=surface_projector(sleeve,sleeve_weights,[tuple(t.vertices) for t in sleeve.data.loop_triangles])
             armor=Surface()
             trim=Surface()
             for j in range(3):
+                first=len(armor.vertices)
                 centers=[shoulder.lerp(elbow,t) for t in [.04+j*.12,.21+j*.12]]
                 armor.loft([(p,u*(.101-j*.003),v*(.101-j*.003)) for p in centers],lambda k,a:project(centers[k]),24,-.55,1.65,False)
-                curve=[centers[-1]+u*(.103-j*.003)*math.cos(a)+v*(.103-j*.003)*math.sin(a) for a in [-.55+k*2.2/32 for k in range(33)]]
-                stroke(trim,curve,.0016,lambda k:project(curve[k]),6)
+                for index in range(first,len(armor.vertices)):
+                    p,n,face,distance=sleeve_tree.find_nearest(Vector(armor.vertices[index]))
+                    armor.vertices[index]=p+n*(.010-j*.002)
+                    armor.weights[index]=sleeve_project(p)
+                angles=[-.55+k*2.2/24 for k in range(25)]
+                basis=np.array([[1,math.cos(a),math.sin(a)] for a in angles])
+                for ring in range(2):
+                    start=first+ring*25
+                    fitted=np.linalg.lstsq(basis,np.array([tuple(p) for p in armor.vertices[start:start+25]]),rcond=None)[0]
+                    center,arc_u,arc_v=[Vector(row) for row in fitted]
+                    for k,a in enumerate(angles):
+                        armor.vertices[start+k]=center+arc_u*math.cos(a)+arc_v*math.sin(a)
+                shared={}
+                for row in armor.weights[first:]:
+                    for name,weight in row.items():
+                        shared[name]=shared.get(name,0)+weight
+                shared=normalized(shared)
+                for index in range(first,len(armor.vertices)):
+                    armor.weights[index]=shared
+                curve=[]
+                for k in range(33):
+                    a=-.55+k*2.2/32
+                    radial=arc_u*math.cos(a)+arc_v*math.sin(a)
+                    curve.append(center+radial+radial.normalized()*.002)
+                stroke(trim,curve,.0016,lambda k:shared,6)
             plate=armor.build('守脉袍_叠叶肩甲',c,mats['silver'],rig)
             thickness=plate.modifiers.new('甲片厚度','SOLIDIFY')
             thickness.thickness=.0016

@@ -29,7 +29,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
     bpy.ops.import_scene.gltf(filepath=str(path))
     nodes=[n for n in data['nodes'] if 'mesh' in n]
     if skinned:
-        assert len(data['skins'][0]['joints'])==185,'角色导出缺少完整关节'
+        assert len(data['skins'][0]['joints'])==187,'角色导出缺少完整关节'
         assert len(data.get('animations',[]))==11,'角色导出缺少基础动作或三种表情'
         assert all(any(label in a['name'] for a in data['animations']) for label in ['眨眼','微笑','凝神']),'表情动作名称与交付不一致'
         skin=next(m for m in data['materials'] if m['name']=='剑修_皮肤')
@@ -48,7 +48,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
             primitives=data['meshes'][node['mesh']]['primitives']
             triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
-        assert triangles[0]==184900,'近景层级丢失精细发束、云肩或没有清除零面积面'
+        assert triangles[0]==202604,'近景层级丢失精细发束、肩袖或没有清除零面积面'
         assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'
         assert next(m for m in data['materials'] if m['name']=='棕色眼球_CC0')['alphaMode']=='BLEND','眼球透明材质丢失'
@@ -67,6 +67,17 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             scene.collection.objects.link(bpy.data.objects[node['name']])
         bpy.context.window.scene=scene
         graph=bpy.context.evaluated_depsgraph_get()
+        action=next(a for a in bpy.data.actions if '关节检查' in a.name)
+        rig.animation_data.action=action
+        rig.animation_data.action_slot=action.slots[0]
+        bpy.context.scene.frame_set(13)
+        support=rig.pose.bones['sleeve_elbow.L']
+        elbow=rig.pose.bones['lowerarm01.L']
+        parent=elbow.parent
+        expected=(parent.matrix@parent.bone.matrix_local.inverted()).to_quaternion().slerp((elbow.matrix@elbow.bone.matrix_local.inverted()).to_quaternion(),.5)
+        actual=(support.matrix@support.bone.matrix_local.inverted()).to_quaternion()
+        assert abs(expected.dot(actual))>.99999,'GLB 没有烘焙袖肘支撑约束'
+        assert (support.head-elbow.head).length<.0001,'GLB 袖肘支撑位置偏离关节'
         expression_deltas={}
         for level,node in enumerate(nodes):
             body=bpy.data.objects[node['name']]
