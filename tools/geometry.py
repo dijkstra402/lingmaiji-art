@@ -65,6 +65,18 @@ def blend_weights(a, b, t):
     return {a: 1 - t, b: t} if a != b else {a: 1}
 
 
+def stroke(surface,points,radius,weights,segments=6):
+    """把多段细线并入同一网格，控制刺绣与雕纹的对象数量。"""
+    points=[Vector(p) for p in points]
+    rings=[]
+    for j,point in enumerate(points):
+        tangent=(points[min(j+1,len(points)-1)]-points[max(j-1,0)]).normalized()
+        ref=Vector((0,1,0)) if abs(tangent.y)<.85 else Vector((1,0,0))
+        u=tangent.cross(ref).normalized()*radius
+        rings.append((point,u,tangent.cross(u).normalized()*radius))
+    surface.loft(rings,lambda j,a:weights(j),segments)
+
+
 def vertical_profile(name, rows, material, collection, rig=None, weights=None, segments=32, start=0, end=math.tau):
     surface = Surface()
     surface.loft([((cx, cy, z), (rx, 0, 0), (0, ry, 0)) for z, rx, ry, cx, cy in rows],

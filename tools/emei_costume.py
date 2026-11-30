@@ -1,0 +1,314 @@
+"""峨嵋月白守脉袍的分层裁片、云山绣纹与关节饰件。"""
+import math
+
+import bpy
+import bmesh
+from mathutils import Vector
+from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
+
+from geometry import Surface,box,ellipsoid,stroke,tube,vertical_profile
+from human_topology import bind_surface,surface_projector
+
+
+def add_costume_bones(rig):
+    bpy.context.view_layer.objects.active=rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for sign,side in [(1,'L'),(-1,'R')]:
+        for label in ['front','back']:
+            parent='root'
+            hip=rig.data.edit_bones['upperleg01.'+side].head.copy()
+            knee=rig.data.edit_bones['lowerleg01.'+side].head.copy()
+            ankle=rig.data.edit_bones['foot.'+side].head.copy()
+            for j,(a,b) in enumerate([(hip,knee),(knee,ankle)]):
+                bone=rig.data.edit_bones.new(f'cloth_{label}{j}.{side}')
+                bone.head,bone.tail=a,b
+                bone.parent=rig.data.edit_bones[parent]
+                parent=bone.name
+        for j,(a,b) in enumerate([(.99,.71),(.71,.43)]):
+            bone=rig.data.edit_bones.new(f'sash{j}.{side}')
+            bone.head=(sign*(.16 if j==0 else .20),-.12,a)
+            bone.tail=(sign*(.20 if j==0 else .25),-.16,b)
+            bone.parent=rig.data.edit_bones['root' if j==0 else f'sash0.{side}']
+    grip=rig.data.edit_bones['finger3-1.R'].head.copy()
+    grip+=Vector((0,-.008,-.008))
+    direction=Vector((-.24,-.12,.96)).normalized()
+    bone=rig.data.edit_bones.new('weapon_hand.R')
+    bone.head,bone.tail=grip,grip+direction*.18
+    bone.parent=rig.data.edit_bones['wrist.R']
+    bone=rig.data.edit_bones.new('weapon_back')
+    bone.head,bone.tail=(.19,.18,1.52),(-.16,.18,.64)
+    bone.parent=rig.data.edit_bones['spine01']
+    bpy.ops.object.mode_set(mode='OBJECT')
+    rig.select_set(False)
+
+
+def dress(c,rig,mats):
+    body=next(o for o in c.objects if o.name.startswith('连续人体_'))
+    body.data.calc_loop_triangles()
+    weights=[{body.vertex_groups[g.group].name:g.weight for g in v.groups if body.vertex_groups[g.group].name in rig.data.bones} for v in body.data.vertices]
+    project,tree=surface_projector(body,weights,[tuple(t.vertices) for t in body.data.loop_triangles])
+    for obj in list(c.objects):
+        if obj.name.startswith(('训练服_开衩袍片','训练服_袍边','训练服_交领','训练服_领缘','训练服_玉扣')) and not obj.name.startswith('训练服_交领上衣'):
+            bpy.data.objects.remove(obj,do_unlink=True)
+    for obj in c.objects:
+        if obj.name.startswith(('训练服_交领上衣','训练服_宽袖')):
+            obj.data.materials[0]=mats['moon_silk']
+            obj['部位']='上衣'
+        if obj.name.startswith(('训练服_肩部裁片','训练服_袖缘')):
+            obj.data.materials[0]=mats['mountain_blue']
+            obj['部位']='上衣'
+        if obj.name.startswith('训练服_束腰'):
+            obj.data.materials[0]=mats['mountain_blue']
+            obj['部位']='腰带'
+        if obj.name.startswith('训练内衫与长裤_'):
+            obj.data.materials[0]=mats['ink_cloth']
+            obj['部位']='内衫与下装'
+        if obj.name.startswith('训练服_云履'):
+            obj['部位']='鞋'
+        if obj.name.startswith('训练服_'):
+            obj.name=obj.name.replace('训练服_','守脉袍_')
+    coat=next(o for o in c.objects if o.name.startswith('守脉袍_交领上衣'))
+    bm=bmesh.new()
+    bm.from_mesh(coat.data)
+    bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=(0,0,.985),plane_no=(0,0,1),clear_inner=True,dist=.00001)
+    bm.to_mesh(coat.data)
+    bm.free()
+    coat.vertex_groups.clear()
+    bind_surface(coat,project)
+    coat.data.calc_loop_triangles()
+    coat_weights=[{coat.vertex_groups[g.group].name:g.weight for g in v.groups} for v in coat.data.vertices]
+    coat_project,coat_tree=surface_projector(coat,coat_weights,[tuple(t.vertices) for t in coat.data.loop_triangles])
+    lapels=Surface()
+    seams=Surface()
+    for sign in [-1,1]:
+        base=len(lapels.vertices)
+        edge=[]
+        for j in range(32):
+            t=j/31*(.5 if sign==-1 else 1)
+            z=1.507-.486*t
+            x=sign*(.085-.177*t)
+            for k in range(7):
+                u=k/6
+                point,normal,index,distance=coat_tree.ray_cast(Vector((x+(u-.5)*.043,-.5,z)),Vector((0,1,0)),1)
+                point+=normal*(.0045+(.0015 if sign==1 else 0))
+                lapels.vertex(point,coat_project(point),(u,t))
+                if k in [0,6]:
+                    edge.append((k,point.copy(),coat_project(point)))
+        lapels.faces.extend((base+j*7+k,base+(j+1)*7+k,base+(j+1)*7+k+1,base+j*7+k+1) for j in range(31) for k in range(6))
+        for k in [0,6]:
+            points=[p+Vector((0,-.001,0)) for owner,p,row in edge if owner==k]
+            rows=[row for owner,p,row in edge if owner==k]
+            stroke(seams,points,.0013,lambda j:rows[j],6)
+    lapel=lapels.build('守脉袍_双层交领',c,mats['mountain_blue'],rig)
+    mod=lapel.modifiers.new('布料厚度','SOLIDIFY')
+    mod.thickness=.002
+    seams.build('守脉袍_领边金线',c,mats['gold'],rig)
+    back_yoke=Surface()
+    for j in range(25):
+        t=j/24
+        z=1.326+.224*t
+        for k in range(64):
+            a=k/64*math.tau
+            direction=Vector((math.cos(a),math.sin(a),0))
+            point,normal,index,distance=coat_tree.ray_cast(Vector((0,.015,z)),direction,1)
+            point+=normal*.012
+            back_yoke.vertex(point,coat_project(point),(k/64,t))
+    back_yoke.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(24) for k in range(64)]
+    back_yoke.build('守脉袍_后肩覆片',c,mats['mountain_blue'],rig)
+    crest=Surface()
+    motifs=[[(0,1.474),(0,1.375)],[(-.018,1.445),(0,1.438),(.018,1.445)],
+            [(-.059,1.382),(-.035,1.421),(-.018,1.400),(0,1.439),(.018,1.400),(.035,1.421),(.059,1.382)]]
+    for motif in motifs:
+        points=[]
+        rows=[]
+        for x,z in motif:
+            point,normal,index,distance=coat_tree.ray_cast(Vector((x,-.5,z)),Vector((0,1,0)),1)
+            point+=normal*.015
+            points.append(point)
+            rows.append(coat_project(point))
+        stroke(crest,points,.0013,lambda j:rows[j],8)
+    crest.build('守脉袍_护山剑纹',c,mats['silver'],rig)
+    halo=Surface()
+    points=[]
+    rows=[]
+    for j in range(65):
+        a=math.tau*j/64
+        point,normal,index,distance=coat_tree.ray_cast(Vector((.062*math.cos(a),-.5,1.425+.062*math.sin(a))),Vector((0,1,0)),1)
+        point+=normal*.015
+        points.append(point)
+        rows.append(coat_project(point))
+    stroke(halo,points,.0008,lambda j:rows[j],6)
+    halo.build('守脉袍_门徽金绣',c,mats['gold'],rig)
+
+    embroidery=Surface()
+    for sign in [-1,1]:
+        for level in range(3):
+            points=[]
+            rows=[]
+            for j in range(27):
+                a=j/26*math.pi*1.7
+                radius=.2+.8*j/26
+                x=sign*(.095+.019*math.sin(a)*radius)
+                z=1.27-level*.055+.017*math.cos(a)*radius
+                point,normal,index,distance=coat_tree.ray_cast(Vector((x,-.5,z)),Vector((0,1,0)),1)
+                point+=normal*.0028
+                points.append(point)
+                rows.append(coat_project(point))
+            stroke(embroidery,points,.0008,lambda j:rows[j],5)
+    embroidery.build('守脉袍_胸前卷云绣',c,mats['silver'],rig)
+
+    piping=Surface()
+    pattern=Surface()
+    bands=Surface()
+    under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
+    for vertex in under.data.vertices:
+        if .285<vertex.co.z<1.0:
+            point,normal,index,distance=tree.find_nearest(vertex.co)
+            vertex.co=point+normal*.006
+    under.data.update()
+    leg_coords=[vertex.co for vertex,row in zip(body.data.vertices,weights)
+                if sum(w for name,w in row.items() if name.startswith(('root','pelvis','upperleg','lowerleg')))>.3]
+    radii=[]
+    for j in range(29):
+        t=j/28
+        section=[Vector((p.x,p.y)) for p in leg_coords if abs(p.z-(.991-.72*t))<.027]
+        hull=[section[i] for i in convex_hull_2d(section)]
+        row=[]
+        for k in range(129):
+            a=k/128*math.tau
+            end=Vector((math.cos(a)*.8,math.sin(a)*.8))
+            hits=[hit for i in range(len(hull)) if (hit:=intersect_line_line_2d(Vector((0,0)),end,hull[i],hull[(i+1)%len(hull)])) is not None]
+            fit=max(hit.length for hit in hits)+.019
+            flow=1/math.sqrt((math.cos(a)/(.176+.111*t))**2+(math.sin(a)/(.147+.072*t))**2)
+            waist,normal,index,distance=coat_tree.ray_cast(Vector((0,0,.991)),Vector((math.cos(a),math.sin(a),0)),1)
+            blend=min(1,t/.08)
+            blend=blend*blend*(3-2*blend)
+            row.append((math.hypot(waist.x,waist.y)+.004)*(1-blend)+max(fit,flow)*blend)
+        radii.append(row)
+    panels=[(-math.pi/2+.07,-.07,'L','front'),(.07,math.pi/2-.07,'L','back'),
+            (math.pi/2+.07,math.pi-.07,'R','back'),(math.pi+.07,math.pi*1.5-.07,'R','front')]
+    for start,end,side,label in panels:
+        surface=Surface()
+        def point(t,angle,lift=0):
+            a=angle%math.tau
+            k=min(127,int(a/math.tau*128))
+            j=min(27,int(t*28))
+            u=a/math.tau*128-k
+            v=t*28-j
+            radius=(radii[j][k]*(1-u)+radii[j][k+1]*u)*(1-v)+(radii[j+1][k]*(1-u)+radii[j+1][k+1]*u)*v
+            fold=.0045*math.sin(angle*20+t*.8)*math.sin(t*math.pi*.8)
+            return Vector(((radius+fold+lift)*math.cos(angle),(radius+fold+lift)*math.sin(angle),.991-.72*t+.016*math.cos(angle*2)*t*t))
+        def row_weight(t,angle):
+            row=project(point(t,angle))
+            waist=max(0,1-t/.07)
+            upper=sum(w for name,w in row.items() if name.startswith('upperleg'))*(1-waist)
+            lower=sum(w for name,w in row.items() if name.startswith(('lowerleg','foot','toe')))*(1-waist)
+            return {'root':1-upper-lower,f'cloth_{label}0.{side}':upper,f'cloth_{label}1.{side}':lower}
+        for j in range(29):
+            t=j/28
+            for k in range(33):
+                a=start+(end-start)*k/32
+                surface.vertex(point(t,a),row_weight(t,a),(k/32,t))
+        surface.faces=[(j*33+k,(j+1)*33+k,(j+1)*33+k+1,j*33+k+1) for j in range(28) for k in range(32)]
+        obj=surface.build('守脉袍_独立袍片_'+label+'.'+side,c,mats['moon_silk'] if label=='front' else mats['mountain_blue'],rig)
+        obj['部位']='下装'
+        obj['袍骨']=f'cloth_{label}0.{side}'
+        mod=obj.modifiers.new('布料厚度','SOLIDIFY')
+        mod.thickness=.002
+        for a in [start,end]:
+            stroke(piping,[point(j/28,a,.002) for j in range(29)],.0015,lambda j:row_weight(j/28,a),6)
+        stroke(piping,[point(1,start+(end-start)*j/40,.002) for j in range(41)],.0015,lambda j:row_weight(1,start+(end-start)*j/40),6)
+        base=len(bands.vertices)
+        for j in range(4):
+            t=.88+.10*j/3
+            for k in range(41):
+                a=start+(end-start)*k/40
+                bands.vertex(point(t,a,.0018),row_weight(t,a),(k/40,j/3))
+        bands.faces.extend((base+j*41+k,base+(j+1)*41+k,base+(j+1)*41+k+1,base+j*41+k+1) for j in range(3) for k in range(40))
+        for k in range(7):
+            mid=start+(end-start)*(k+.5)/7
+            for sign in [-1,1]:
+                samples=[(mid+sign*.042*math.sin(j*math.tau*1.1/28)*(.2+.8*j/28),
+                          .908+.022*math.cos(j*math.tau*1.1/28)*(.2+.8*j/28)) for j in range(29)]
+                stroke(pattern,[point(t,a,.0037) for a,t in samples],.0007,lambda j:row_weight(samples[j][1],samples[j][0]),5)
+        peaks=[(start+(end-start)*j/40,.84+.022*math.sin(j*math.pi/5)) for j in range(41)]
+        stroke(pattern,[point(t,a,.0024) for a,t in peaks],.0008,lambda j:row_weight(peaks[j][1],peaks[j][0]),5)
+    piping.build('守脉袍_袍片锁边',c,mats['gold'],rig)
+    bands.build('守脉袍_云山织锦底',c,mats['ink_cloth'],rig)
+    pattern.build('守脉袍_云山绣纹',c,mats['gold'],rig)
+
+    sash=Surface()
+    sash_trim=Surface()
+    for sign,side in [(1,'L'),(-1,'R')]:
+        base=len(sash.vertices)
+        for j in range(29):
+            t=j/28
+            for k in range(7):
+                u=k/6
+                p=(sign*(.159+.092*t+.009*math.sin(t*math.tau))+(u-.5)*.052,
+                   -.123-.063*t-.007*math.sin(t*math.pi),.998-.57*t-.018*math.cos((u-.5)*math.pi))
+                row={f'sash0.{side}':1-max(0,(t-.45)/.55),f'sash1.{side}':max(0,(t-.45)/.55)}
+                sash.vertex(p,row,(u,t))
+        sash.faces.extend((base+j*7+k,base+(j+1)*7+k,base+(j+1)*7+k+1,base+j*7+k+1) for j in range(28) for k in range(6))
+        for k in [0,6]:
+            points=[Vector(sash.vertices[base+j*7+k])+Vector((0,-.001,0)) for j in range(29)]
+            rows=[sash.weights[base+j*7+k] for j in range(29)]
+            stroke(sash_trim,points,.001,lambda j:rows[j],6)
+    obj=sash.build('守脉袍_双飘带',c,mats['mountain_blue'],rig)
+    obj['部位']='腰带'
+    sash_trim.build('守脉袍_飘带缉线',c,mats['silver'],rig)
+
+    belt_obj=next(o for o in c.objects if o.name.startswith('守脉袍_束腰'))
+    for vertex in belt_obj.data.vertices:
+        point,normal,index,distance=coat_tree.find_nearest(vertex.co)
+        vertex.co=point+normal*.008
+    belt_obj.data.update()
+    belt=Surface()
+    for ring in [0,1]:
+        vertices=[belt_obj.data.vertices[ring*48+j%48] for j in range(49)]
+        points=[v.co+v.normal*.0018 for v in vertices]
+        rows=[{belt_obj.vertex_groups[g.group].name:g.weight for g in v.groups} for v in vertices]
+        stroke(belt,points,.0015,lambda j:rows[j],8)
+    belt.build('守脉袍_束腰边嵌',c,mats['gold'],rig)
+    point,normal,index,distance=coat_tree.ray_cast(Vector((0,-.5,1.012)),Vector((0,1,0)),1)
+    buckle_y=point.y-.022
+    box('守脉袍_山形腰牌',(0,buckle_y,1.012),(.078,.014,.044),mats['silver'],c,.008,rig,'root')
+    ellipsoid('守脉袍_腰牌玉心',(0,buckle_y-.011,1.012),(.021,.005,.015),mats['jade'],c,rig,'root',32,16)
+    cords=Surface()
+    for sign in [-1,1]:
+        stroke(cords,[(sign*(.045+.019*math.sin(t)),buckle_y-.008,.98-.08*t/math.pi) for t in [j*math.pi/36 for j in range(37)]],.0022,lambda j:{'root':1},8)
+    cords.build('守脉袍_腰结垂绦',c,mats['mountain_blue'],rig)
+
+    for side in ['L','R']:
+        shoulder=rig.data.bones['upperarm01.'+side].head_local
+        elbow=rig.data.bones['lowerarm01.'+side].head_local
+        wrist=rig.data.bones['wrist.'+side].head_local
+        direction=(elbow-shoulder).normalized()
+        u=direction.cross(Vector((0,1,0))).normalized()
+        v=direction.cross(u).normalized()
+        if side=='L':
+            armor=Surface()
+            trim=Surface()
+            for j in range(3):
+                centers=[shoulder.lerp(elbow,t) for t in [.04+j*.12,.21+j*.12]]
+                armor.loft([(p,u*(.101-j*.003),v*(.101-j*.003)) for p in centers],lambda k,a:project(centers[k]),24,-.55,1.65,False)
+                curve=[centers[-1]+u*(.103-j*.003)*math.cos(a)+v*(.103-j*.003)*math.sin(a) for a in [-.55+k*2.2/32 for k in range(33)]]
+                stroke(trim,curve,.0016,lambda k:project(curve[k]),6)
+            plate=armor.build('守脉袍_叠叶肩甲',c,mats['silver'],rig)
+            thickness=plate.modifiers.new('甲片厚度','SOLIDIFY')
+            thickness.thickness=.0016
+            trim.build('守脉袍_肩甲包边',c,mats['gold'],rig)
+        bracer=tube('守脉袍_束腕.'+side,[elbow.lerp(wrist,t) for t in [.86,.91,1.0]], [.043,.044,.039],mats['ink_cloth'],c,rig,segments=32)
+        bind_surface(bracer,project)
+        for t in [.87,.985]:
+            ring=tube('守脉袍_腕箍.'+side,[elbow.lerp(wrist,t),elbow.lerp(wrist,t+.016)],[.045,.045],mats['silver'],c,rig,segments=32)
+            bind_surface(ring,project)
+        foot=rig.data.bones['foot.'+side].head_local
+        for z in [.26,.285]:
+            points=[(foot.x+.063*math.cos(a),foot.y+.061*math.sin(a),z) for a in [j*math.tau/40 for j in range(41)]]
+            edge=tube('守脉袍_靴口绣边.'+side,points,[.0015]*41,mats['silver'],c,rig,segments=6)
+            bind_surface(edge,project)
+    for obj in c.objects:
+        if obj.name.startswith('守脉袍_'):
+            obj['门派']='峨嵋'
