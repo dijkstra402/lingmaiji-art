@@ -101,6 +101,11 @@ public static class VerifyEmei
             }
             if (record.texture.Length > 0)
                 Assert.IsNotNull(material.GetTexture("_BaseMap"), "Unity 丢失底色贴图");
+            if (record.name == "剑修_皮肤")
+            {
+                var skinTexture = material.GetTexture("_BaseMap");
+                Assert.IsTrue(skinTexture.width == 2048 && skinTexture.height == 2048, "Unity 缩小了近景皮肤底色");
+            }
             if (record.normalTexture.Length > 0)
             {
                 Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP"), "Unity 没有启用方向发丝法线");

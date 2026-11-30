@@ -20,6 +20,14 @@ bracers=[o for o in c.objects if o.name.startswith(('守脉袍_束腕.','守脉�
 graph=bpy.context.evaluated_depsgraph_get()
 results={}
 for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
+    if not volume:
+        bpy.context.view_layer.objects.active=body
+        bpy.ops.object.modifier_apply(modifier='近景皮肤曲面')
+        for vertex in body.data.vertices:
+            weights=sorted([(g.group,g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in rig.data.bones],key=lambda p:p[1],reverse=True)
+            total=sum(w for _,w in weights[:4])
+            for rank,(index,weight) in enumerate(weights):
+                body.vertex_groups[index].add([vertex.index],weight/total if rank<4 else 0,'REPLACE')
     for obj in [under,body,*bracers]:
         next(m for m in obj.modifiers if m.type=='ARMATURE').use_deform_preserve_volume=volume
     results[mode]={}

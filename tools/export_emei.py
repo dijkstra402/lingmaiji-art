@@ -41,7 +41,7 @@ if args.format=='glb':
     separate_lod_scenes(path)
     catalog=json.loads((ROOT/'catalogs/emei.json').read_text())
     catalog['运行时']={'层级三角面':[len(o.data.loop_triangles) for o in levels],'蒙皮网格数':3,
-                       '每次显示网格数':1,'皮肤底色':'1024 像素烘焙贴图','Unity导入器':'unity/Editor/LingMaiJiImport.cs'}
+                       '每次显示网格数':1,'皮肤底色':'2048 像素青年皮肤与局部艺术色合成','Unity导入器':'unity/Editor/LingMaiJiImport.cs'}
     (ROOT/'catalogs/emei.json').write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+'\n')
 if args.format=='fbx':
     write_fbx_materials(levels,out)

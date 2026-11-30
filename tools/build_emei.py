@@ -15,6 +15,7 @@ from build_library import camera,instance,light,scene_settings
 from emei_costume import add_costume_bones,dress
 from emei_head import add_expressions,refine_head
 from emei_hands import grip_rotations,refine_hands
+from emei_skin import refine_skin
 from emei_weapon import attach_sword,make_scabbard,make_sword,weapon_matrix
 from geometry import box,collection
 
@@ -116,6 +117,7 @@ def main():
     under.vertex_groups['服装可见区域'].add([v.index for v in under.data.vertices if .285<v.co.z<1.0],1,'REPLACE')
     refine_head(c,rig,mats)
     refine_hands(c,rig)
+    refine_skin(c)
     sword=make_sword(library,mats)
     hand=rig.data.bones['weapon_hand.R']
     matrix=weapon_matrix(hand.head_local+(hand.tail_local-hand.head_local).normalized()*.075,hand.tail_local-hand.head_local)

@@ -1,0 +1,12 @@
+{
+  "项目": "MakeHuman 官方系统皮肤",
+  "资产": "young_asian_male 使用的青年男性底色",
+  "许可": "CC0 1.0",
+  "许可说明": "https://static.makehumancommunity.org/about/license.html",
+  "官方资产清单": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+  "文件": "young_lightskinned_male_diffuse3.png",
+  "来源": "https://download.tuxfamily.org/makehuman/assets/1.2/base/skins/textures/young_lightskinned_male_diffuse3.png",
+  "SHA256": "f50016a5507fc687dc8df06599c8ea48de950cd185de33a71cafc1319ddab4d5",
+  "原始字节数": 3593099,
+  "说明": "仅保存原始图形资产，不引入旧版材质描述中的程序代码。"
+}

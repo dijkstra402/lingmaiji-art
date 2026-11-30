@@ -29,7 +29,7 @@ def prepare_runtime(c,rig):
     body=next(o for o in meshes if o.name.startswith('连续人体_'))
     material=body.data.materials[0]
     shader=material.node_tree.nodes.get('Principled BSDF')
-    image=bpy.data.images.new('剑修_皮肤底色',1024,1024,alpha=False)
+    image=bpy.data.images.new('剑修_皮肤底色',2048,2048,alpha=False)
     texture=material.node_tree.nodes.new('ShaderNodeTexImage')
     texture.image=image
     material.node_tree.nodes.active=texture
@@ -45,6 +45,9 @@ def prepare_runtime(c,rig):
     scene.render.bake.margin=8
     bpy.ops.object.bake(type='DIFFUSE')
     material.node_tree.links.new(texture.outputs['Color'],shader.inputs['Base Color'])
+    for node in list(material.node_tree.nodes):
+        if node not in [texture,shader] and node.type!='OUTPUT_MATERIAL':
+            material.node_tree.nodes.remove(node)
     material.name='剑修_皮肤'
     image.file_format='PNG'
     image.pack()
@@ -70,7 +73,7 @@ def prepare_runtime(c,rig):
             bpy.context.view_layer.objects.active=obj
             protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色'))
             layered=source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲'))
-            ratio=1 if level==0 or layered or (level==1 and protected) else .45 if level==1 else .35 if protected else .18
+            ratio=1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
             if ratio<1 and len(obj.data.vertices)>64:
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio

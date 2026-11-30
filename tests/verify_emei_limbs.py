@@ -59,7 +59,12 @@ for side in ['L','R']:
     bm.free()
     assert min(v.co.z for v in sole.data.vertices)==0,'鞋底没有放在地面'
     assert all(len(v.groups)==1 and sole.vertex_groups[v.groups[0].group].name=='foot.'+side for v in sole.data.vertices),'鞋底被脚趾或小腿拉伸'
-body_ids={side:{v.index for v in body.data.vertices if sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.endswith('.'+side) and body.vertex_groups[g.group].name.startswith(('foot','toe','lowerleg')))> .35} for side in ['L','R']}
+rig.animation_data_clear()
+for bone in rig.pose.bones:
+    bone.matrix_basis.identity()
+evaluated=body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+skin=evaluated.to_mesh()
+body_ids={side:{v.index for v in skin.vertices if sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.endswith('.'+side) and body.vertex_groups[g.group].name.startswith(('foot','toe','lowerleg')))> .35} for side in ['L','R']}
 forward=rig.data.bones['finger3-1.R'].head_local-rig.data.bones['wrist.R'].head_local
 across=rig.data.bones['finger2-1.R'].head_local-rig.data.bones['finger5-1.R'].head_local
 dorsal=forward.cross(across).normalized()
@@ -68,12 +73,21 @@ for finger in range(1,6):
     bone=rig.data.bones[f'finger{finger}-3.R']
     tangent=(bone.tail_local-bone.head_local).normalized()
     palmar=-(dorsal-tangent*tangent.dot(dorsal)).normalized()
-    finger_ids[finger]={v.index for v in body.data.vertices if any(body.vertex_groups[g.group].name==bone.name and g.weight>.7 for g in v.groups) and v.normal.dot(palmar)>.2 and (v.co-bone.head_local).dot(tangent)/bone.length>.3}
+    finger_ids[finger]={v.index for v in skin.vertices if any(body.vertex_groups[g.group].name==bone.name and g.weight>.7 for g in v.groups) and v.normal.dot(palmar)>.2 and (v.co-bone.head_local).dot(tangent)/bone.length>.3}
+evaluated.to_mesh_clear()
 hilt=bpy.data.objects['云岫剑_柄芯_持握']
 graph=bpy.context.evaluated_depsgraph_get()
 report={}
 failures=[]
 for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
+    if not volume:
+        bpy.context.view_layer.objects.active=body
+        bpy.ops.object.modifier_apply(modifier='近景皮肤曲面')
+        for vertex in body.data.vertices:
+            weights=sorted([(g.group,g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in rig.data.bones],key=lambda p:p[1],reverse=True)
+            total=sum(w for _,w in weights[:4])
+            for rank,(index,weight) in enumerate(weights):
+                body.vertex_groups[index].add([vertex.index],weight/total if rank<4 else 0,'REPLACE')
     for obj in c.objects:
         for modifier in obj.modifiers:
             if modifier.type=='ARMATURE':

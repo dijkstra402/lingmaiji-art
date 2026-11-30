@@ -15,7 +15,10 @@ rig=next(o for o in c.objects if o.type=='ARMATURE')
 body=next(o for o in c.objects if o.name.startswith('连续人体_'))
 next(m for m in body.modifiers if m.type=='MASK').show_viewport=False
 assert not any(o.name.startswith(('守脉袍_肩部裁片','守脉袍_肩部压线')) for o in c.objects),'旧肩片没有移除'
-arm_ids={side:{v.index for v in body.data.vertices if sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.startswith(('upperarm','lowerarm')) and body.vertex_groups[g.group].name.endswith('.'+side))>.35} for side in ['L','R']}
+evaluated=body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+skin=evaluated.to_mesh()
+arm_ids={side:{v.index for v in skin.vertices if sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.startswith(('upperarm','lowerarm')) and body.vertex_groups[g.group].name.endswith('.'+side))>.35} for side in ['L','R']}
+evaluated.to_mesh_clear()
 for side in ['L','R']:
     obj=bpy.data.objects['守脉袍_宽袖.'+side]
     bm=bmesh.new()
@@ -33,6 +36,14 @@ graph=bpy.context.evaluated_depsgraph_get()
 reports={}
 failures=[]
 for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
+    if not volume:
+        bpy.context.view_layer.objects.active=body
+        bpy.ops.object.modifier_apply(modifier='近景皮肤曲面')
+        for vertex in body.data.vertices:
+            weights=sorted([(g.group,g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in rig.data.bones],key=lambda p:p[1],reverse=True)
+            total=sum(w for _,w in weights[:4])
+            for rank,(index,weight) in enumerate(weights):
+                body.vertex_groups[index].add([vertex.index],weight/total if rank<4 else 0,'REPLACE')
     for obj in c.objects:
         for modifier in obj.modifiers:
             if modifier.type=='ARMATURE':

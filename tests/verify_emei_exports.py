@@ -38,6 +38,10 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         feather=next(m for m in data['materials'] if m['name']=='墨发_发际绒层')
         assert feather['alphaMode']=='MASK' and feather.get('alphaCutoff',.5)==.5,'发际裁切模式丢失'
         assert 'baseColorTexture' in skin['pbrMetallicRoughness'],'面部绘色没有烘焙为运行时贴图'
+        skin_material=bpy.data.materials['剑修_皮肤']
+        skin_image=next(n.image for n in skin_material.node_tree.nodes if n.type=='TEX_IMAGE')
+        assert tuple(skin_image.size)==(2048,2048),'游戏端丢失近景青年皮肤的纹理分辨率'
+        assert not any(i.get('name')=='剑修_CC0青年皮肤' for i in data['images']),'游戏包重复内嵌未合成的皮肤原图'
         assert len(nodes)==3 and len(data['scenes'])==3,'三级距离网格或场景缺失'
         assert len(data['skins'])==1 and all(n['skin']==0 for n in nodes),'三级网格没有共享同一骨架'
         assert data['scene']==0,'默认展示场景不是近景模型'
@@ -48,7 +52,7 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
             assert next(i for i in scene['nodes'] if 'mesh' in data['nodes'][i])==data['nodes'].index(node),'距离场景与网格不匹配'
             primitives=data['meshes'][node['mesh']]['primitives']
             triangles.append(sum(data['accessors'][p['indices']]['count']//3 for p in primitives))
-        assert triangles[0]==259300,'近景层级丢失精细发束、肩袖、鞋履或没有清除零面积面'
+        assert triangles[0]==304588,'近景层级丢失精细发束、肩袖、鞋履或没有清除零面积面'
         assert triangles==json.loads((ROOT/'catalogs/emei.json').read_text())['运行时']['层级三角面'],'GLB 实际网格与目录记录不一致'
         assert triangles[1]<triangles[0]*.55 and triangles[2]<triangles[0]*.25,'远景面数没有达到预算'
         assert all('skin' in node for node in nodes),'角色部件没有蒙皮'

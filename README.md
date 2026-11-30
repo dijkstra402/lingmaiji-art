@@ -43,10 +43,13 @@
 
 手部保留连续人体原有的甲床、UV 和权重，分别绘制十指自然甲色、半月与游离缘，移除叠放甲片；右手握姿按实际掌面和指腹接触调校。青黛云履包含开放靴口、朝内衬层、独立纳底、侧襟、缉边、针脚和卷云绣，仍使用原有脚踝关节和共享材质。
 
+皮肤使用匹配原始 UV 的官方 CC0 青年底色，保留唇色、关节暖色与甲床绘色；来源校验见 `vendor/makehuman/皮肤来源.json`。人体增加一档“近景皮肤曲面”修改器，关闭即可编辑原始 13,380 顶点结构。游戏端应用曲面并重新截取四影响权重，底色合成为一张 2048 像素图片。
+
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python tools/build_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_head.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_skin.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_finish.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_tailoring.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_emei_limbs.py
@@ -66,7 +69,7 @@
 
 ### 运行时距离层级与 Unity
 
-角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。三级网格约为 25.9 万、12.5 万、5.2 万三角面，每级合为一个蒙皮网格；仍分别有 18、18、15 个材质分段，不能把一个网格误认为一次绘制。近景保留原有细节，只清理无效面；中远景逐级减少细丝和口腔内件，并保留贴近叠放的衣片，避免露出内层。皮肤绘色烘焙为 1024 像素底色，源文件保留原始顶点绘色。墨发增加 512 像素方向底色、切线法线与裁切发际；云肩门徽逐段贴合实际外层，避免长线穿过弧面。
+角色 GLB 使用三个标准场景共享一套骨架、材质、贴图与十一种动作，默认场景只显示 LOD0。每级合为一个蒙皮网格，仍分别有 18、18、15 个材质分段，不能把一个网格误认为一次绘制；最新实际面数记录在 `catalogs/emei.json`。近景保留原有细节，只清理无效面；中远景逐级减少细丝、口腔内件和皮肤面数，并保留贴近叠放的衣片，避免露出内层。皮肤和局部艺术色合成为 2048 像素底色，源文件保留原图与顶点绘色。墨发增加 512 像素方向底色、切线法线与裁切发际；云肩门徽逐段贴合实际外层，避免长线穿过弧面。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_emei.py -- --format fbx
