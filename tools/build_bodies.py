@@ -222,7 +222,7 @@ def actions(rig):
             rotate_world(rig,'spine02',(1,0,0),math.sin(phase)*.012)
             if label=='挥剑':
                 strength=math.sin((frame-1)/24*math.pi)
-                rotate_world(rig,'upperarm01.R',(0,1,0),-strength*1.7)
+                rotate_world(rig,'upperarm01.R',(0,1,0),strength*1.7)
                 rotate_world(rig,'lowerarm01.R',(1,0,0),-strength*.9)
                 rotate_world(rig,'spine02',(0,0,1),strength*.35)
             if label=='受击':

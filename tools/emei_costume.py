@@ -84,7 +84,7 @@ def dress(c,rig,mats):
             obj['部位']='鞋'
         if obj.name.startswith('训练服_'):
             obj.name=obj.name.replace('训练服_','守脉袍_')
-    tailor_sleeves(c,rig,mats,project,tree)
+    tailor_sleeves(c,rig,mats,tree)
     coat=next(o for o in c.objects if o.name.startswith('守脉袍_交领上衣'))
     bm=bmesh.new()
     bm.from_mesh(coat.data)
@@ -92,7 +92,16 @@ def dress(c,rig,mats):
     bm.to_mesh(coat.data)
     bm.free()
     coat.vertex_groups.clear()
-    bind_surface(coat,project)
+    # 覆在肩外的躯干衣片不能被上臂直接拉入抬臂动作。
+    torso_weights=[]
+    for row in weights:
+        torso={}
+        for name,weight in row.items():
+            target='clavicle.'+name[-1] if name.startswith(('upperarm','lowerarm','wrist')) else name
+            torso[target]=torso.get(target,0)+weight
+        torso_weights.append(torso)
+    coat_bind,_=surface_projector(body,torso_weights,[tuple(t.vertices) for t in body.data.loop_triangles])
+    bind_surface(coat,coat_bind)
     coat.data.calc_loop_triangles()
     coat_weights=[{coat.vertex_groups[g.group].name:g.weight for g in v.groups} for v in coat.data.vertices]
     coat_project,coat_tree=surface_projector(coat,coat_weights,[tuple(t.vertices) for t in coat.data.loop_triangles])
@@ -361,13 +370,13 @@ def dress(c,rig,mats):
             sleeve_project,sleeve_tree=surface_projector(sleeve,sleeve_weights,[tuple(t.vertices) for t in sleeve.data.loop_triangles])
             armor=Surface()
             trim=Surface()
-            for j in range(3):
+            for j,clearance in enumerate([.010,.008,.0095]):
                 first=len(armor.vertices)
                 centers=[shoulder.lerp(elbow,t) for t in [.04+j*.12,.21+j*.12]]
                 armor.loft([(p,u*(.101-j*.003),v*(.101-j*.003)) for p in centers],lambda k,a:project(centers[k]),24,-.55,1.65,False)
                 for index in range(first,len(armor.vertices)):
                     p,n,face,distance=sleeve_tree.find_nearest(Vector(armor.vertices[index]))
-                    armor.vertices[index]=p+n*(.010-j*.002)
+                    armor.vertices[index]=p+n*clearance
                     armor.weights[index]=sleeve_project(p)
                 angles=[-.55+k*2.2/24 for k in range(25)]
                 basis=np.array([[1,math.cos(a),math.sin(a)] for a in angles])

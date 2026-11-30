@@ -1,4 +1,4 @@
-"""检查开放袖口、内衬及两种蒙皮下的臂部覆盖和肩甲贴合。"""
+"""检查开放袖口、袖面自交及两种蒙皮下的臂部覆盖和肩甲贴合。"""
 import json
 from pathlib import Path
 
@@ -57,6 +57,7 @@ for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
         arm_gaps=[]
         cuff_gaps=[]
         armor_gaps=[]
+        self_intersections=0
         worst=(1,None)
         for frame in [1,7,13,19,25]:
             scene.frame_set(frame)
@@ -70,8 +71,10 @@ for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
                 mesh=obj.to_mesh()
                 mesh.calc_loop_triangles()
                 sleeve_tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles],all_triangles=True)
-                for j in range(14,39,2):
-                    for k in range(0,64,4):
+                triangle_ids=[set(t.vertices) for t in mesh.loop_triangles]
+                self_intersections+=sum(a<b and triangle_ids[a].isdisjoint(triangle_ids[b]) for a,b in sleeve_tree.overlap(sleeve_tree))
+                for j in range(14,39):
+                    for k in range(64):
                         v=mesh.vertices[j*64+k].co
                         p,n,index,distance=arm_trees[side].find_nearest(v)
                         gap=(v-p).dot(n)
@@ -90,11 +93,13 @@ for mode,volume in [('源文件',True),('游戏线性蒙皮',False)]:
                     obj.to_mesh_clear()
         if min(arm_gaps)<=.002:
             failures.append(mode+label+'袖臂间距：'+str(worst))
+        if self_intersections:
+            failures.append(mode+label+'袖面自交：'+str(self_intersections))
         if min(cuff_gaps)<=.0005 or max(cuff_gaps)>=.004:
             failures.append(mode+label+'袖缘间距：'+str([min(cuff_gaps),max(cuff_gaps)]))
         if min(armor_gaps)<=.001 or max(armor_gaps)>=.015:
             failures.append(mode+label+'肩甲间距：'+str([min(armor_gaps),max(armor_gaps)]))
-        reports[mode][label]={'臂部最小间距米':round(min(arm_gaps),6),'袖缘间距米':[round(min(cuff_gaps),6),round(max(cuff_gaps),6)],'肩甲间距米':[round(min(armor_gaps),6),round(max(armor_gaps),6)]}
+        reports[mode][label]={'臂部最小间距米':round(min(arm_gaps),6),'袖面自交':self_intersections,'袖缘间距米':[round(min(cuff_gaps),6),round(max(cuff_gaps),6)],'肩甲间距米':[round(min(armor_gaps),6),round(max(armor_gaps),6)]}
 assert not failures,'\n'.join(failures)
-(ROOT/'docs/峨嵋肩袖检查.json').write_text(json.dumps({'袖口':'两端开放、内衬厚度向内','姿态间距':reports,'检查结果':'通过','美术状态':'待继续打磨'},ensure_ascii=False,indent=2)+'\n')
-print('开放袖口、内衬、臂部覆盖与两种蒙皮的八十个姿态检查通过。')
+(ROOT/'docs/峨嵋肩袖检查.json').write_text(json.dumps({'袖口':'两端开放、内衬厚度向内','自交检查':'完整袖面三角形，排除共享顶点的相邻面','臂部覆盖':'两侧各二十五圈、每圈六十四点','姿态间距':reports,'检查结果':'通过','美术状态':'待继续打磨'},ensure_ascii=False,indent=2)+'\n')
+print('开放袖口、内衬、完整袖面自交、臂部覆盖与两种蒙皮的八十个姿态检查通过。')

@@ -77,6 +77,8 @@ public static class VerifyEmei
         Assert.IsTrue(triangles.SequenceEqual(catalog.triangles) && triangles[1] < triangles[0] * .55f && triangles[2] < triangles[0] * .25f, "Unity 距离网格面数错误");
         foreach (var mesh in meshes)
         {
+            // 同次更新内连续渲染动作时，要求原生蒙皮逐次重算骨骼矩阵。
+            mesh.forceMatrixRecalculationPerRender = true;
             Assert.IsTrue(mesh.sharedMesh.bindposes.Length >= 150, "Unity 关节映射丢失");
             Assert.IsTrue(Vector3.Distance(mesh.transform.lossyScale, Vector3.one) < .0001f, "FBX 对象层级残留单位缩放");
             var restPoints = mesh.sharedMesh.vertices.Select(v => mesh.transform.TransformPoint(v)).ToArray();
@@ -121,7 +123,7 @@ public static class VerifyEmei
         }
         var clips = AssetDatabase.LoadAllAssetsAtPath(LingMaiJiImport.ModelPath).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
         Assert.AreEqual(11, clips.Length, "Unity 没有保存十一种独立动作");
-        foreach (var label in new[] { "眨眼", "微笑", "凝神", "关节检查", "行走", "奔跑" })
+        foreach (var label in new[] { "眨眼", "微笑", "凝神", "关节检查", "行走", "奔跑", "挥剑" })
         {
             var clip = clips.Single(c => c.name.Contains(label));
             var sample = new Mesh();
@@ -151,6 +153,12 @@ public static class VerifyEmei
         }
         Assert.IsTrue(Quaternion.Angle(DeformRotation("sleeve_elbow.L"), Quaternion.Slerp(DeformRotation("upperarm02.L"), DeformRotation("lowerarm01.L"), .5f)) < .1f, "游戏端没有保留袖肘半角动作");
         jointClip.SampleAnimation(instance, 0);
+        var swingClip = clips.Single(c => c.name.Contains("挥剑"));
+        swingClip.SampleAnimation(instance, swingClip.length / 2);
+        var shoulder = meshes[0].bones.Single(b => b.name == "upperarm01.R").position;
+        var elbow = meshes[0].bones.Single(b => b.name == "lowerarm01.R").position;
+        Assert.IsTrue((elbow.x - shoulder.x) * shoulder.x > 0 && elbow.y > shoulder.y, "Unity 挥剑动作把右上臂转向胸部");
+        swingClip.SampleAnimation(instance, 0);
         var camera = new GameObject("本地静音预览相机").AddComponent<Camera>();
         camera.transform.position = new Vector3(-3, 2.9f, 6);
         camera.transform.LookAt(new Vector3(0, 1, 0));
@@ -176,7 +184,9 @@ public static class VerifyEmei
         lod.ForceLOD(0);
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
         var fabricDifference = 0f;
-        for (var view = 0; view < 8; view++)
+        var poseDifference = 0f;
+        var swingPixels = Array.Empty<Color>();
+        for (var view = 0; view < 10; view++)
         {
             var level = view < 3 ? view : 0;
             if (view == 3)
@@ -210,13 +220,21 @@ public static class VerifyEmei
                 camera.transform.position = point + new Vector3(0, .015f, .22f);
                 camera.transform.LookAt(point);
             }
+            if (view >= 8)
+            {
+                var clip = view == 8 ? swingClip : jointClip;
+                clip.SampleAnimation(instance, clip.length / 2);
+                camera.fieldOfView = 26;
+                camera.transform.position = new Vector3(-1, 1.85f, 2.1f);
+                camera.transform.LookAt(new Vector3(.04f, 1.43f, 0));
+            }
             lod.ForceLOD(level);
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
-            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg", "emei-unity-fabric.jpg" }[view - 3]), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, view < 3 ? "emei-unity-lod" + level + ".jpg" : new[] { "emei-unity-face.jpg", "emei-unity-hand.jpg", "emei-unity-grip.jpg", "emei-unity-boots.jpg", "emei-unity-fabric.jpg", "emei-unity-swing.jpg", "emei-unity-elbow.jpg" }[view - 3]), image.EncodeToJPG(88));
             Assert.IsTrue(image.GetPixels().Count(c => c.r > .2f && c.g > .2f && c.b > .2f) > 10000, "本地渲染没有显示角色");
             if (view < 3)
             {
@@ -241,13 +259,20 @@ public static class VerifyEmei
                     material.EnableKeyword("_NORMALMAP");
                 Assert.IsTrue(fabricDifference > .0001f && fabricDifference < .1f, "织物法线没有参与实际着色或对照渲染异常");
             }
+            if (view == 8)
+                swingPixels = image.GetPixels();
+            if (view == 9)
+            {
+                poseDifference = image.GetPixels().Select((color, i) => Mathf.Abs(color.r - swingPixels[i].r) + Mathf.Abs(color.g - swingPixels[i].g) + Mathf.Abs(color.b - swingPixels[i].b)).Average();
+                Assert.IsTrue(poseDifference > .001f, "挥剑与屈肘预览复用了静态蒙皮缓存");
+            }
             UnityEngine.Object.DestroyImmediate(image);
         }
         lod.ForceLOD(-1);
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
+        var report = "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"渲染管线\": \"URP 14\",\n  \"三级三角面\": [" + string.Join(", ", triangles) + "],\n  \"织物法线对照差异\": " + fabricDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"独立动作\": 11,\n  \"挥剑方向\": \"右肘从肩外侧抬起\",\n  \"预览视角\": 10,\n  \"动作预览差异\": " + poseDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, "峨嵋Unity检查.json"), report);
         Debug.Log("Unity 本地回读、材质、距离层级、动作变形与静音渲染检查通过。");
     }

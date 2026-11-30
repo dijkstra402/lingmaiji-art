@@ -116,6 +116,12 @@ for label in ['站立','行走','奔跑','挥剑','受击','握拳','关节检�
     scene.frame_set(25)
     end=np.concatenate([coordinates(o) for o in meshes])
     assert np.all(np.isfinite(end)),label+'动作产生无效坐标'
+    if label=='挥剑':
+        scene.frame_set(13)
+        shoulder=rig.pose.bones['upperarm01.R'].head
+        elbow=rig.pose.bones['lowerarm01.R'].head
+        assert (elbow.x-shoulder.x)*shoulder.x>0 and elbow.z>shoulder.z,'挥剑时右上臂穿向胸部，未从肩外侧抬起'
+        loops['挥剑肘部抬高米']=round(elbow.z-shoulder.z,6)
     if label!='倒地':
         delta=float(np.max(np.linalg.norm(end-start,axis=1)))
         assert delta<.0001,label+'动作没有完整复位'

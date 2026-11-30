@@ -105,6 +105,12 @@ for key,label,sex,young,height in PROFILES:
         start=coordinates()
         scene.frame_set(25)
         end=coordinates()
+        if label_action=='挥剑':
+            scene.frame_set(13)
+            shoulder=rig.pose.bones['upperarm01.R'].head
+            elbow=rig.pose.bones['lowerarm01.R'].head
+            assert (elbow.x-shoulder.x)*shoulder.x>0 and elbow.z>shoulder.z,'挥剑时右上臂穿向胸部，未从肩外侧抬起'
+            loops['挥剑肘部抬高米']=round(elbow.z-shoulder.z,6)
         if label_action!='倒地':
             error=float(np.max(np.linalg.norm(end-start,axis=1)))
             assert error<.0001,label_action+'动作结束后没有回到起始姿态'

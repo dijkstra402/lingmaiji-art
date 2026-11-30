@@ -97,6 +97,13 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         actual=(support.matrix@support.bone.matrix_local.inverted()).to_quaternion()
         assert abs(expected.dot(actual))>.99999,'GLB 没有烘焙袖肘支撑约束'
         assert (support.head-elbow.head).length<.0001,'GLB 袖肘支撑位置偏离关节'
+        swing=next(a for a in bpy.data.actions if '挥剑' in a.name)
+        rig.animation_data.action=swing
+        rig.animation_data.action_slot=swing.slots[0]
+        bpy.context.scene.frame_set(round(sum(swing.frame_range)/2))
+        shoulder=rig.matrix_world@rig.pose.bones['upperarm01.R'].head
+        elbow=rig.matrix_world@rig.pose.bones['lowerarm01.R'].head
+        assert (elbow.x-shoulder.x)*shoulder.x>0 and elbow.z>shoulder.z,'GLB 挥剑动作把右上臂转向胸部'
         expression_deltas={}
         for level,node in enumerate(nodes):
             body=bpy.data.objects[node['name']]
@@ -151,5 +158,6 @@ for relative,skinned in [('characters/CHR_M01_EM01.glb',True),('weapons/WPN_SW_E
         reports[-1]['三级三角面']=triangles
         reports[-1]['材质分段']=[len(m['primitives']) for m in data['meshes']]
         reports[-1]['中立口腔遮挡']='三级网格、五个观察方向均通过'
+        reports[-1]['挥剑方向']='右肘从肩外侧抬起'
 (ROOT/'docs/峨嵋导出检查.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2)+'\n')
 print('峨嵋角色蒙皮、十一种动作与表情、独立长剑实际回读检查通过。')

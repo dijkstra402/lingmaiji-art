@@ -6,10 +6,9 @@ from mathutils import Vector
 from mathutils.geometry import interpolate_bezier
 
 from geometry import Surface,stroke
-from human_topology import normalized
 
 
-def tailor_sleeves(c,rig,mats,project,skin_tree):
+def tailor_sleeves(c,rig,mats,skin_tree):
     for obj in list(c.objects):
         if obj.name.startswith(('守脉袍_肩部裁片','守脉袍_肩部压线','守脉袍_宽袖.','守脉袍_袖缘.')):
             bpy.data.objects.remove(obj,do_unlink=True)
@@ -38,24 +37,17 @@ def tailor_sleeves(c,rig,mats,project,skin_tree):
                 hit,normal,index,distance=skin_tree.find_nearest(result)
                 ease=.018+.006*math.exp(-((t-.53)/.13)**2)
                 result+=normal*max(0,ease-(result-hit).dot(normal))
+            result.z+=.005*math.exp(-((t-.56)/.13)**2)
             return result+(across*math.cos(a)+up*math.sin(a))*lift
 
-        def weights(t,p):
-            support=max(0,1-abs(t-.5)/.14)
+        def weights(t):
+            support=max(0,1-abs(t-.5)/.26)
             support=support*support*(3-2*support)
             twist=max(0,min(1,(t-.66)/.34))*.6
-            row={'upperarm02.'+side:1-support if t<.5 else 0,
-                 'lowerarm01.'+side:(1-support)*(1-twist) if t>=.5 else 0,
-                 'lowerarm02.'+side:(1-support)*twist if t>=.5 else 0,
-                 'sleeve_elbow.'+side:support}
-            if t>=.22:
-                return row
-            anchor=t/.22
-            anchor=anchor*anchor*(3-2*anchor)
-            row={name:weight*anchor for name,weight in row.items()}
-            for name,weight in project(p).items():
-                row[name]=row.get(name,0)+weight*(1-anchor)
-            return normalized(row)
+            return {'upperarm02.'+side:1-support if t<.5 else 0,
+                    'lowerarm01.'+side:(1-support)*(1-twist) if t>=.5 else 0,
+                    'lowerarm02.'+side:(1-support)*twist if t>=.5 else 0,
+                    'sleeve_elbow.'+side:support}
 
         sleeve=Surface()
         for j in range(41):
@@ -63,9 +55,22 @@ def tailor_sleeves(c,rig,mats,project,skin_tree):
             for k in range(64):
                 a=k/64*math.tau
                 p=point(t,a)
-                sleeve.vertex(p,weights(t,p),(k/64,t))
+                sleeve.vertex(p,weights(t),(k/64,t))
         sleeve.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(40) for k in range(64)]
         obj=sleeve.build('守脉袍_宽袖.'+side,c,mats['moon_silk'],rig)
+        group=obj.vertex_groups.new(name='肘部曲面整理')
+        for vertex in obj.data.vertices:
+            t=(vertex.index//64)/40
+            if .3<t<.8:
+                group.add([vertex.index],math.sin(math.pi*(t-.3)/.5)**2,'REPLACE')
+        smooth=obj.modifiers.new('肘部曲面整理','SMOOTH')
+        smooth.vertex_group=group.name
+        smooth.factor=.8
+        smooth.iterations=6
+        bpy.context.view_layer.objects.active=obj
+        bpy.ops.object.modifier_move_up(modifier=smooth.name)
+        bpy.ops.object.modifier_apply(modifier=smooth.name)
+        obj.vertex_groups.remove(obj.vertex_groups['肘部曲面整理'])
         lengths=[[0] for k in range(64)]
         for j in range(1,41):
             for k in range(64):
@@ -87,12 +92,12 @@ def tailor_sleeves(c,rig,mats,project,skin_tree):
             t=.86+.14*j/4
             for k in range(64):
                 a=k/64*math.tau
-                band.vertex(point(t,a,.0018),weights(t,point(t,a)),(k/64,j/4))
+                band.vertex(point(t,a,.0018),weights(t),(k/64,j/4))
         band.faces=[(j*64+k,j*64+(k+1)%64,(j+1)*64+(k+1)%64,(j+1)*64+k) for j in range(4) for k in range(64)]
         band.build('守脉袍_袖缘.'+side,c,mats['mountain_blue'],rig)
         seams=Surface()
         for t in [.865,.995]:
             points=[point(t,k/64*math.tau,.0031) for k in range(65)]
-            rows=[weights(t,point(t,k/64*math.tau)) for k in range(65)]
+            rows=[weights(t) for k in range(65)]
             stroke(seams,points,.0008,lambda j:rows[j],6)
         seams.build('守脉袍_袖口缉线.'+side,c,mats['gold'],rig)

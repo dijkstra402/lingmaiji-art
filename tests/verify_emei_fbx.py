@@ -56,6 +56,13 @@ parent=elbow.parent
 expected=(parent.matrix@parent.bone.matrix_local.inverted()).to_quaternion().slerp((elbow.matrix@elbow.bone.matrix_local.inverted()).to_quaternion(),.5)
 actual=(support.matrix@support.bone.matrix_local.inverted()).to_quaternion()
 assert abs(expected.dot(actual))>.99999,'FBX 没有烘焙袖肘支撑约束'
+swing=next(a for a in bpy.data.actions if '挥剑' in a.name)
+rig.animation_data.action=swing
+rig.animation_data.action_slot=swing.slots[0]
+bpy.context.scene.frame_set(round(sum(swing.frame_range)/2))
+shoulder=rig.matrix_world@rig.pose.bones['upperarm01.R'].head
+elbow=rig.matrix_world@rig.pose.bones['lowerarm01.R'].head
+assert (elbow.x-shoulder.x)*shoulder.x>0 and elbow.z>shoulder.z,'FBX 挥剑动作把右上臂转向胸部'
 deltas={}
 for obj in meshes:
     skin_slot=next(i for i,m in enumerate(obj.data.materials) if m.name=='剑修_皮肤')
@@ -74,7 +81,7 @@ for obj in meshes:
         assert delta>.0005,'FBX 的'+label+'没有驱动实际面部'
         assert np.max(np.abs(coordinates[2]-coordinates[0]))<.00002,'FBX 表情没有复位'
         deltas[obj.name+'_'+label]=round(delta,6)
-report={'文件':path.name,'大小字节':path.stat().st_size,'三级三角面':triangles,'关节':187,'独立动作':11,
+report={'文件':path.name,'大小字节':path.stat().st_size,'三级三角面':triangles,'关节':187,'独立动作':11,'挥剑方向':'右肘从肩外侧抬起',
         '面部动作回读位移米':deltas,'材质数':len(spec['materials']),'内嵌图片':'逐材质路径与回读检查通过','检查结果':'通过'}
 (ROOT/'docs/峨嵋FBX检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('FBX 的三级网格、米制尺寸、四影响蒙皮、独立动作与完整内嵌贴图检查通过。')

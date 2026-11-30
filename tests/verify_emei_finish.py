@@ -4,7 +4,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion,Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,6 +42,14 @@ rig.animation_data_clear()
 for bone in rig.pose.bones:
     bone.matrix_basis.identity()
 graph=bpy.context.evaluated_depsgraph_get()
+original=np.array([v.co[:] for v in cape.evaluated_get(graph).data.vertices])
+for side in ['L','R']:
+    rig.pose.bones['upperarm01.'+side].rotation_quaternion=Quaternion((0,1,0),1)
+graph.update()
+assert np.max(np.abs(np.array([v.co[:] for v in cape.evaluated_get(graph).data.vertices])-original))<.000001,'单独抬臂牵拉云肩，造成领肩锯齿'
+for side in ['L','R']:
+    rig.pose.bones['upperarm01.'+side].rotation_quaternion=(1,0,0,0)
+graph.update()
 clearances={}
 for label in ['站立','行走','奔跑','挥剑','受击','握拳','关节检查','倒地']:
     action=bpy.data.actions[rig.name+'_'+label]
@@ -68,6 +76,6 @@ for label in ['站立','行走','奔跑','挥剑','受击','握拳','关节检�
     assert max(distances)<.006,label+'时门徽离开云肩过远'
     clearances[label]=[round(min(distances),6),round(max(distances),6)]
 report={'梳理发束':36,'底发顶点':6336,'方向法线':'512 像素、非颜色、归一化','发际裁切':'根部不透明、边缘渐隐、阈值 0.5',
-        '八种动作门徽中心间距米':clearances,'检查结果':'通过','美术状态':'待继续打磨'}
+        '云肩抬臂分层':'独立抬臂不牵拉云肩，领肩保持连续','八种动作门徽中心间距米':clearances,'检查结果':'通过','美术状态':'待继续打磨'}
 (ROOT/'docs/峨嵋细节检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print('方向发纹、裁切发际及四十姿态的门徽贴合检查通过。')
