@@ -7,6 +7,19 @@ import bmesh
 import bpy
 
 
+def triangulate_mesh(obj):
+    bpy.context.view_layer.objects.active=obj
+    modifier=obj.modifiers.new('统一三角化','TRIANGULATE')
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    mesh=bmesh.new()
+    mesh.from_mesh(obj.data)
+    bmesh.ops.delete(mesh,geom=[face for face in mesh.faces if face.calc_area()==0],context='FACES')
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    obj.data.validate(clean_customdata=False)
+    obj.data.calc_loop_triangles()
+
+
 def prepare_runtime(c,rig):
     rig.animation_data_clear()
     for bone in rig.pose.bones:
@@ -94,18 +107,10 @@ def prepare_runtime(c,rig):
         obj=parts[0]
         obj.name=c.name+'_LOD'+str(level)
         obj.parent=rig
-        modifier=obj.modifiers.new('统一三角化','TRIANGULATE')
-        bpy.ops.object.modifier_apply(modifier=modifier.name)
-        bm=bmesh.new()
-        bm.from_mesh(obj.data)
-        bmesh.ops.delete(bm,geom=[face for face in bm.faces if face.calc_area()==0],context='FACES')
-        bm.to_mesh(obj.data)
-        bm.free()
-        obj.data.validate(clean_customdata=False)
+        triangulate_mesh(obj)
         modifier=obj.modifiers.new('骨骼蒙皮','ARMATURE')
         modifier.object=rig
         modifier.use_deform_preserve_volume=False
-        obj.data.calc_loop_triangles()
         levels.append(obj)
         print('运行时层级'+str(level)+'：'+str(len(obj.data.loop_triangles))+' 三角面。',flush=True)
     for obj in meshes:

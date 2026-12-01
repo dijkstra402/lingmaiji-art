@@ -15,7 +15,11 @@
 
 预览与游戏导出按脚本参数生成，均在本地运行。临时预览不提交，角色与场景材质共享以控制空间。每批的实际检查结果记录到 `docs/进度.md`。
 
-默认游戏导出使用 GLB，包含骨骼、蒙皮、检查动作及内嵌贴图，可在支持 glTF 的工具中读取。Unity 需要直接导入 FBX 时，运行 `tools/export_batch.py -- --format fbx`，输出到忽略提交的 `exports` 目录。FBX 当前导出绑定姿势与蒙皮，动作保留在 Blender 和 GLB 中。
+首批默认导出三十项 GLB：四位旧人物保存在 `assets/runtime`，包含骨骼、蒙皮、三个检查动作及内嵌贴图；二十六项独立场景模块保存在 `assets/runtime/environment`，不包含骨骼或动作。导出会应用场景修改器并清理无效面，不修改可编辑源文件。
+
+只生成场景可用 `tools/export_batch.py -- --category environment`。Unity 需要 FBX 时，增加 `--format fbx`，场景输出到忽略提交的 `exports/environment/模型标识`，包含内嵌图片、独立贴图和材质说明。首批角色 FBX 当前保留绑定姿势与蒙皮，动作保存在 Blender 和 GLB 中。
+
+运行 `tests/verify_export.py` 实际回读全部 GLB；增加 `-- --format fbx` 回读二十六项场景 FBX。检查独立部件、源文件尺寸、UV、材质、法线与三角面。运行 `tools/render_environment.py -- --asset SM_Roof` 从实际 GLB 静音预览，增加 `--format fbx` 改看 FBX；缺文件时先明确报错，重新导出后可恢复。
 
 ## 四体型连续人体
 
