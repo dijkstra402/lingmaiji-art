@@ -61,6 +61,18 @@ for label in ['行走','奔跑','挥杖' if earth else '挥剑','关节检查',l
         for name in probe_bones:
             bone=source_rig.pose.bones[name]
             shoulders[label,frame,name]=source_rig.matrix_world@bone.matrix@bone.bone.matrix_local.inverted()@source_rig.matrix_world.inverted()@probes[name]
+def surface_crossings(rest,faces,samples):
+    ids,inverse=np.unique(faces,return_inverse=True)
+    # 游戏网格在 UV 与硬边处拆点，按中立几何焊接后判定真实非邻面。
+    _,source,weld=np.unique(np.round(rest[ids],7),axis=0,return_index=True,return_inverse=True)
+    triangles=weld[inverse].reshape(-1,3).tolist()
+    counts=[]
+    for coords in samples:
+        tree=BVHTree.FromPolygons(coords[ids[source]],triangles,all_triangles=True)
+        counts.append(sum(a<b and set(triangles[a]).isdisjoint(triangles[b]) for a,b in tree.overlap(tree)))
+    return counts
+
+
 reports=[]
 for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]:
     path=ROOT/'assets/runtime'/folder/(asset+'.glb') if args.format=='glb' else ROOT/'exports'/asset/(asset+'.fbx')
@@ -187,11 +199,14 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
     assert shoulder_error<.00005,'实际游戏文件丢失或改变了肩部或眼睑动作：'+str(shoulder_error)
     movements={}
     eye_intersections={}
-    for label in [*labels,'关节检查','眨眼']:
+    smile_lift={}
+    lip_intersections={}
+    for label in [*labels,'关节检查','眨眼','微笑','凝神']:
         action=play_action(rig,levels,label,args.format)
         for level,obj in enumerate(levels):
             name=asset_id+'_LOD'+str(level)
             samples=[]
+            heads=[]
             for frame in [action.frame_range[0],sum(action.frame_range)/2,action.frame_range[1]]:
                 scene.frame_set(round(frame))
                 key=obj.data.shape_keys.key_blocks['合睑贴合']
@@ -201,26 +216,44 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
                 mesh=evaluated.to_mesh()
                 samples.append(np.array([(obj.matrix_world@v.co)[:] for v in mesh.vertices]))
                 evaluated.to_mesh_clear()
+                if earth and label=='微笑':
+                    heads.append((rig.matrix_world@rig.pose.bones['head'].matrix).copy())
             delta=float(np.max(np.linalg.norm(samples[1]-samples[0],axis=1)))
             assert delta>.0005,obj.name+'的'+label+'没有驱动实际网格'
             assert np.max(abs(samples[2]-samples[0]))<.00005,obj.name+'的'+label+'没有恢复'
             movements[name+'_'+label]=round(delta,6)
+            if earth and label=='微笑':
+                face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤'])
+                skin_vertices=np.unique([i for tri in obj.data.loop_triangles if tri.material_index==face_material for i in tri.vertices])
+                rest=samples[0][skin_vertices]
+                region=(abs(abs(rest[:,0])-.022)<.003)&(abs(rest[:,2]-1.619)<.004)&(rest[:,1]<-.126)
+                corners=skin_vertices[region]
+                assert len(corners)>=4,'实际距离模型缺少嘴角取样点'
+                transform=np.asarray(heads[0]@heads[1].inverted())
+                aligned=samples[1][corners]@transform[:3,:3].T+transform[:3,3]
+                lift=float(np.median(aligned[:,2]-samples[0][corners,2]))
+                assert lift>.0017,'实际游戏微笑未抬升嘴角：'+str((name,lift))
+                smile_lift[name]=round(lift*1000,4)
+
             if label=='眨眼':
                 rest=samples[0]
                 region=(abs(abs(rest[:,0])-.033)<.026)&(rest[:,1]<-.117)&(rest[:,2]>1.674)&(rest[:,2]<1.731)
                 face_material=list(obj.data.materials).index(bpy.data.materials[('行脚_皮肤' if earth else '镇脉_皮肤')])
                 faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
                 assert len(faces)>1000,'实际导出缺少完整眼眶'
-                ids,inverse=np.unique(faces,return_inverse=True)
-                # 游戏顶点可在 UV 缝上拆分，判定邻面须按中立时的同一几何点。
-                _,source,weld=np.unique(np.round(rest[ids],7),axis=0,return_index=True,return_inverse=True)
-                orbit_faces=weld[inverse].reshape(-1,3).tolist()
-                counts=[]
-                for coords in samples:
-                    orbit=BVHTree.FromPolygons(coords[ids[source]],orbit_faces,all_triangles=True)
-                    counts.append(sum(a<b and set(orbit_faces[a]).isdisjoint(orbit_faces[b]) for a,b in orbit.overlap(orbit)))
+                counts=surface_crossings(rest,faces,samples)
                 assert max(counts)==0,'实际距离模型出现眼睑自交：'+str((obj.name,counts))
                 eye_intersections[name]=counts
+            if earth and label in ['微笑','凝神','关节检查','眨眼']:
+                rest=samples[0]
+                region=(abs(rest[:,0])<.044)&(rest[:,1]<-.126)&(rest[:,2]>1.596)&(rest[:,2]<1.644)
+                face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤'])
+                faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
+                assert len(faces)>80,'实际距离模型缺少完整口唇'
+                counts=surface_crossings(rest,faces,samples)
+                assert max(counts)==0,'实际游戏口唇内外层自交：'+str((name,label,counts))
+                lip_intersections[name+'_'+label]=counts
+
     rig.animation_data_clear()
     for bone in rig.pose.bones:
         bone.matrix_basis.identity()
@@ -230,6 +263,6 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
     head=[(levels[0].matrix_world@v.co).z for v in mesh.vertices if abs((levels[0].matrix_world@v.co).x)<.25]
     assert abs(max(head)-source_top)<.00005,'角色米制高度偏离实际源文件：'+str((max(head),source_top))
     evaluated.to_mesh_clear()
-    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'结果':'通过'})
+    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'结果':'通过'})
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print(title+'与独立武器的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

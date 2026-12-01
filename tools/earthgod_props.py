@@ -8,6 +8,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from geometry import Surface,collection,stroke,tube,vertical_profile
+from earthgod_costume import fit_weave_pitch
 
 
 def prop_materials():
@@ -159,6 +160,24 @@ def make_travel_props(c,rig,mats):
     bmesh.ops.delete(opening,geom=[face for face in opening.faces if len(face.verts)==96 and face.normal.z<-.9],context='FACES_ONLY')
     opening.to_mesh(cap.data)
     opening.free()
+    # 六瓣帽片沿经线分岛，经向坐标按实物表面的累计弧长计算。
+    points=np.array([v.co[:] for v in cap.data.vertices]).reshape(33,96,3)
+    meridians=np.zeros((33,96))
+    meridians[:-1]=np.cumsum(np.linalg.norm(np.diff(points,axis=0),axis=2)[::-1],axis=0)[::-1]
+    uv=cap.data.uv_layers.active.data
+    for face in cap.data.polygons:
+        columns=[cap.data.loops[i].vertex_index%96 for i in face.loop_indices]
+        sector=(95 if 0 in columns and 95 in columns else min(columns))//16
+        angle=(sector+.5)*math.tau/6
+        for index in face.loop_indices:
+            vertex=cap.data.loops[index].vertex_index
+            point=cap.data.vertices[vertex].co
+            if face.loop_total>4:
+                uv[index].uv=(point.x+2,point.y-center_y)
+                continue
+            uv[index].uv=(-point.x*math.sin(angle)+(point.y-center_y)*math.cos(angle)+sector*.25,meridians[vertex//96,vertex%96])
+    fit_weave_pitch(cap,(92,91),(.55,.60))
+    cap['裁片']='六瓣经向分岛'
     thickness=cap.modifiers.new('布帽双层厚度','SOLIDIFY')
     thickness.thickness=.0018
     thickness.offset=-1
@@ -170,15 +189,30 @@ def make_travel_props(c,rig,mats):
             phi=j/26*math.pi/2
             p=Vector((.0842*math.cos(phi)*math.cos(a),(center_y+.0977*math.cos(phi)*math.sin(a)),top-.055+.0707*math.sin(phi)))
             pts.append(fit_cap(p,.0056))
-        stroke(stitching,pts,.00055,lambda j:{'head':1},5)
+        stroke(stitching,pts,.00032,lambda j:{'head':1},5)
     stitching.build('行脚物_布帽六瓣缝',c,mats['cord'],rig)
     band=Surface()
     band.loft([((0,center_y,z),(.0843,0,0),(0,.0978,0)) for z in [top-.055,top-.046,top-.043]],lambda j,a:{'head':1},96,cap=False)
     obj=band.build('行脚物_帽口压边',c,mats['cap'],rig)
     for v in obj.data.vertices:
-        v.co=fit_cap(v.co,.0062)
+        v.co=fit_cap(v.co,.0055)
+    points=np.array([v.co[:] for v in obj.data.vertices]).reshape(3,96,3)
+    circumference=np.zeros((3,97))
+    circumference[:,1:]=np.cumsum(np.linalg.norm(np.roll(points,-1,axis=1)-points,axis=2),axis=1)
+    rise=np.zeros((3,96))
+    rise[1:]=np.cumsum(np.linalg.norm(np.diff(points,axis=0),axis=2),axis=0)
+    uv=obj.data.uv_layers.active.data
+    for face in obj.data.polygons:
+        columns=[obj.data.loops[i].vertex_index%96 for i in face.loop_indices]
+        seam=0 in columns and 95 in columns
+        for index in face.loop_indices:
+            vertex=obj.data.loops[index].vertex_index
+            row,column=divmod(vertex,96)
+            uv[index].uv=(circumference[1,96 if seam and column==0 else column],rise[row,column])
+    fit_weave_pitch(obj,(92,91),(.55,.60))
+    obj['裁片']='帽口环向实长展开'
     thick=obj.modifiers.new('帽沿厚度','SOLIDIFY')
-    thick.thickness=.0021
+    thick.thickness=.0012
     thick.offset=0
     for obj in c.objects:
         if obj.name.startswith('行脚物_'):

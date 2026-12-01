@@ -4,8 +4,9 @@ import math
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion,Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 
 from geometry import Surface
 from human_topology import surface_projector
@@ -59,6 +60,47 @@ def _sculpt(body):
     shift=np.column_stack((np.sign(x)*(.0033*jowl-.0050*temple-.0014*hollow),
                            .0044*hollow-.0027*jowl+.0018*temple,
                            -.0056*jowl-.0028*hollow))*influence[:,None]
+    front=_fade((-.087-y)/.034)*_fade((1.672-z)/.008)*_fade((z-1.574)/.017)
+    buccal=pad(.047,1.646,.029,.027)
+    low_cheek=pad(.052,1.610,.020,.021)
+    line=np.clip((1.652-z)/.044,0,1)
+    fold=np.sin(np.pi*line)**1.2*np.exp(-((ax-.019-.018*(1-(1-line)**1.7))/.0055)**2)
+    shift[:,0]+=np.sign(x)*(-.0026*buccal+.0012*low_cheek)*front
+    shift[:,1]+=(.0040*buccal+.0015*fold-.0015*low_cheek)*front
+    shift[:,2]-=(.0028*buccal+.0024*low_cheek)*front
+    seam=1.6192-.0012*(ax/.023)**2
+    lip=np.exp(-(ax/.029)**4-((z-seam)/.014)**4)*_fade((-.148-y+19*x*x)/.014)
+    shift[:,1]+=.0046*lip
+    shift[:,2]-=.40*(z-seam)*lip
+    # 旧笼形的上下唇在返折处交叠。按原口轮匝骨的上下唇归属整理内层。
+    row=np.array([sum(g.weight*(1 if mesh_group.startswith(('oris03','oris05')) else -1)
+                      for g in v.groups if (mesh_group:=body.vertex_groups[g.group].name).startswith('oris'))
+                  for v in mesh.vertices])
+    contact=np.exp(-((z-seam)/.0037)**2)*_fade((.025-ax)/.004)*_fade((-.135-y)/.010)
+    shift[:,2]+=.00065*np.tanh(row*4.5)*contact
+    # 返折从唇正面向口内下斜，合口时能挡住牙列，张口后仍可自然分离。
+    inner=np.exp(-((z-seam)/.0055)**4)*_fade((.031-ax)/.007)*_fade((-.138-y+19*x*x)/.012)
+    shift[:,2]-=.82*(y+.158-19*x*x)*inner
+    # 嘴角上、下两层共同系于提唇肌和口轮匝肌，四权重截断后仍有一致的铰接点。
+    commissure=_fade((.008-abs(ax-.020))/.0045)*_fade((.010-abs(z-seam))/.006)*_fade((-.132-y)/.010)
+    bones=body.find_armature().data.bones
+    lower_jaw={b.name for b in bones['jaw'].children_recursive}|{'jaw'}
+    sulcus=_fade((.017-ax)/.007)*_fade((.011-abs(z-1.605))/.006)*_fade((-.131-y)/.014)
+    for index in np.flatnonzero(sulcus):
+        vertex=mesh.vertices[int(index)]
+        static=[(body.vertex_groups[g.group],g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in bones and body.vertex_groups[g.group].name not in lower_jaw]
+        for group,weight in static:
+            group.add([int(index)],weight*(1-sulcus[index]),'REPLACE')
+        body.vertex_groups['jaw'].add([int(index)],sum(w for _,w in static)*sulcus[index],'ADD')
+    for index in np.flatnonzero(commissure):
+        factor=commissure[index]
+        vertex=mesh.vertices[int(index)]
+        weights={body.vertex_groups[g.group].name:g.weight*(1-factor) for g in vertex.groups if body.vertex_groups[g.group].name in bones}
+        side='.L' if x[index]>0 else '.R'
+        for name,weight in [('oris03',.32),('oris07',.27),('levator05',.41)]:
+            weights[name+side]=weights.get(name+side,0)+weight*factor
+        for name,weight in weights.items():
+            body.vertex_groups[name].add([int(index)],weight,'REPLACE')
     # 中立和矫正笼形采用相同骨相改动，完整保留闭眼修形的差量。
     for key in mesh.shape_keys.key_blocks:
         points=np.array([v.co[:] for v in key.data])
@@ -293,7 +335,7 @@ def _hairline(c,rig,material,skin):
     fringe.build('行脚鬓_发际过渡',c,material,rig)
 
 
-def _long_beard(c,rig,material,skin,project):
+def _long_beard(c,rig,material,skin,project,refit):
     for obj in [o for o in c.objects if o.name.startswith('神将须_')]:
         mesh=bmesh.new()
         mesh.from_mesh(obj.data)
@@ -301,6 +343,9 @@ def _long_beard(c,rig,material,skin,project):
         mesh.to_mesh(obj.data)
         mesh.free()
         obj.name=obj.name.replace('神将须','行脚髭')
+    for obj in c.objects:
+        if obj.name.startswith(('行脚髭_','剑修眉形_')):
+            refit(obj)
     cards=Surface()
     fibers=Surface()
     rng=np.random.default_rng(318)
@@ -404,6 +449,13 @@ def _long_beard(c,rig,material,skin,project):
 
 def refine_face(c,rig):
     body=next(o for o in c.objects if o.name.startswith('连续人体_'))
+    bpy.context.view_layer.update()
+    graph=bpy.context.evaluated_depsgraph_get()
+    source=body.evaluated_get(graph).data
+    source.calc_loop_triangles()
+    before=[v.co.copy() for v in source.vertices]
+    triangles=[tuple(t.vertices) for t in source.loop_triangles]
+    previous=BVHTree.FromPolygons(before,triangles,all_triangles=True)
     _sculpt(body)
     _bake_wrinkles(body)
     material=_silver_groom(c)
@@ -418,7 +470,46 @@ def refine_face(c,rig):
     donor=bpy.data.objects.new('行脚须鬓细分参照',reference)
     rows=[{body.vertex_groups[g.group].name:g.weight for g in v.groups if body.vertex_groups[g.group].name in rig.data.bones} for v in mesh.vertices]
     project,skin=surface_projector(donor,rows,triangles)
-    _long_beard(c,rig,material,skin,project)
+    after=[v.co.copy() for v in mesh.vertices]
+    def refit(obj):
+        for vertex in obj.data.vertices:
+            hit,n,i,d=previous.find_nearest(vertex.co)
+            a,b,c=triangles[i]
+            anchor=barycentric_transform(hit,before[a],before[b],before[c],after[a],after[b],after[c])
+            normal=(after[b]-after[a]).cross(after[c]-after[a]).normalized()
+            vertex.co=anchor+normal*(vertex.co-hit).dot(n)
+            for index in [g.group for g in vertex.groups]:
+                obj.vertex_groups[index].remove([vertex.index])
+            for name,weight in project(anchor).items():
+                group=obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+                group.add([vertex.index],weight,'REPLACE')
+        obj.data.update()
+    _long_beard(c,rig,material,skin,project,refit)
     bpy.data.objects.remove(donor,do_unlink=True)
     bpy.data.meshes.remove(reference)
     evaluated.to_mesh_clear()
+    scene=bpy.context.scene
+    rig.animation_data_create()
+    action=bpy.data.actions[rig.name+'_微笑']
+    rig.animation_data.action=action
+    rig.animation_data.action_slot=action.slots[0]
+    scene.frame_set(13)
+    muscles=[rig.pose.bones[b.name] for b in rig.data.bones['head'].children_recursive
+             if not b.name.startswith('hair_') and rig.pose.bones[b.name].rotation_quaternion.angle>.0001]
+    # 顺着原动作保留嘴角上提与外展，重新配合较薄的唇缘接触面积。
+    for frame in range(1,26,4):
+        scene.frame_set(frame)
+        for bone in muscles:
+            bone.rotation_quaternion=Quaternion().slerp(bone.rotation_quaternion,.25)
+            bone.keyframe_insert('rotation_quaternion',frame=frame,group=bone.name)
+        strength=math.sin(math.pi*(frame-1)/24)**2
+        for side,sign in [('L',1),('R',-1)]:
+            displacement=Vector((.0012*sign,.0002,.0017))*strength
+            for name in ('oris03','oris07','levator05'):
+                bone=rig.pose.bones[name+'.'+side]
+                bone.location=bone.bone.matrix_local.to_3x3().inverted()@displacement
+                bone.keyframe_insert('location',frame=frame,group=bone.name)
+    scene.frame_set(1)
+    rig.animation_data_clear()
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()

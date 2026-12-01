@@ -46,6 +46,7 @@ base=points(origin.data.vertices)
 original_uv=np.array([v.uv[:] for v in origin.data.uv_layers.active.data])
 source_delta=points(origin.data.shape_keys.key_blocks['合睑贴合'].data)-base
 original_normal=picture(skin_normal(origin))[::4,::4,:3].copy()
+oral_reference={o.name:points(o.data.vertices) for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('剑修口腔_')}
 bpy.ops.wm.open_mainfile(filepath=str(args.source))
 bpy.context.window.scene=bpy.data.scenes['行脚土地_编辑']
 scene=bpy.context.scene
@@ -58,8 +59,13 @@ rest=points(body.data.vertices)
 assert base.shape==rest.shape and np.array_equal(original_uv,np.array([v.uv[:] for v in body.data.uv_layers.active.data])),'人体笼形或原画皮肤 UV 改变'
 distance=np.linalg.norm(rest-base,axis=1)
 eye=(abs(abs(base[:,0])-.033)<.028)&(abs(base[:,2]-1.702)<.030)
-mouth=(abs(base[:,0])<.041)&(abs(base[:,2]-1.621)<.028)
-assert np.max(distance[eye|mouth|(base[:,2]<1.574)])<1.e-6,'眼口核心或颈下基型被年龄塑形推移'
+assert np.max(distance[eye|(base[:,2]<1.574)])<1.e-6,'眼眶核心或颈下基型被年龄塑形推移'
+assert all(np.array_equal(points(c.objects[name].data.vertices),coords) for name,coords in oral_reference.items()),'牙列、牙龈或舌体被年龄塑形推移'
+upper=(abs(base[:,0])<.011)&(base[:,1]<-.160)&(base[:,2]>1.622)&(base[:,2]<1.629)
+lower=(abs(base[:,0])<.011)&(base[:,1]<-.160)&(base[:,2]>1.610)&(base[:,2]<1.616)
+cheek=(abs(abs(base[:,0])-.047)<.009)&(base[:,1]<-.112)&(abs(base[:,2]-1.646)<.009)
+recession={label:float(np.median((rest-base)[region,1])) for label,region in [('上唇',upper),('下唇',lower),('颊部',cheek)]}
+assert min(recession.values())>.002 and np.median((rest-base)[cheek,2])<-.001,'真实唇颊厚度或颊囊下垂不足'
 assert .003<distance.max()<.010 and np.count_nonzero(distance>.001)>30,'颊囊和颞部骨相没有实际塑形'
 assert np.max(abs(points(body.data.shape_keys.key_blocks['合睑贴合'].data)-rest-source_delta))<1.e-6,'改骨相后闭眼矫正笼形偏移改变'
 normal=skin_normal(body)
@@ -127,6 +133,12 @@ def oral_visibility():
     return visible
 
 
+def intersections(points,triangles,region):
+    faces=[t for t in triangles if all(region[i] for i in t)]
+    tree=BVHTree.FromPolygons(points,faces,all_triangles=True)
+    return sum(a<b and set(faces[a]).isdisjoint(faces[b]) for a,b in tree.overlap(tree))
+
+
 report=[]
 lid_motion={}
 for linear in (False,True):
@@ -157,9 +169,14 @@ for linear in (False,True):
                 mod.use_deform_preserve_volume=not linear
     bpy.context.view_layer.update()
     closed=oral_visibility()
+    _,neutral,triangles=surface(body)
+    lips=(abs(neutral[:,0])<.044)&(neutral[:,1]<-.126)&(neutral[:,2]>1.596)&(neutral[:,2]<1.644)
+    orbit=(abs(abs(neutral[:,0])-.033)<.026)&(neutral[:,1]<-.117)&(neutral[:,2]>1.674)&(neutral[:,2]<1.731)
+    assert intersections(neutral,triangles,lips)==0,'中立闭唇内外层相交'
     rotate_world(rig,'jaw',(1,0,0),.174532925)
     bpy.context.view_layer.update()
     opened=oral_visibility()
+    assert intersections(surface(body)[1],triangles,lips)==0,'张口后唇部内外层相交'
     assert closed==0 and opened>10,'口腔在闭合或张开时显露异常'
     rig.pose.bones['jaw'].matrix_basis.identity()
     rig.animation_data_create()
@@ -173,6 +190,14 @@ for linear in (False,True):
         scene.frame_set(13)
         skin,peak,triangles=surface(body)
         assert np.linalg.norm(peak-neutral,axis=1).max()>.0005,'表情没有驱动实际皮肤'
+        crossing=intersections(peak,triangles,lips)
+        assert crossing==0,'表情挤穿唇部内层：'+str((linear,label,crossing))
+        assert intersections(peak,triangles,orbit)==0,'表情使眼睑曲面自交：'+label
+        smile=None
+        if label=='微笑':
+            corners=lips&(abs(abs(neutral[:,0])-.022)<.003)&(abs(neutral[:,2]-1.619)<.004)
+            smile=float(np.median((peak-neutral)[corners,2]))
+            assert smile>.0017,'微笑时嘴角实际抬升不足'
         for obj in hairs:
             overlap=surface(obj)[0].overlap(skin)
             assert not overlap,'须鬓穿入皮肤：'+str((linear,label,obj.name,len(overlap)))
@@ -181,10 +206,6 @@ for linear in (False,True):
             for name in ('orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R'):
                 bone=rig.pose.bones[name]
                 lid_motion[name]={'局部转角度':float(np.rad2deg(bone.rotation_quaternion.angle)),'轴心位移米':bone.location.length}
-            region=(abs(abs(neutral[:,0])-.033)<.026)&(neutral[:,1]<-.117)&(neutral[:,2]>1.674)&(neutral[:,2]<1.731)
-            orbit=[t for t in triangles if all(region[i] for i in t)]
-            tree=BVHTree.FromPolygons(peak,orbit,all_triangles=True)
-            assert not any(a<b and set(orbit[a]).isdisjoint(orbit[b]) for a,b in tree.overlap(tree)),'闭眼时眼睑曲面自交'
             sample=eye_sampler(eyes,graph)
             for side in ('L','R'):
                 center=rig.data.bones['eye.'+side].head_local
@@ -197,8 +218,12 @@ for linear in (False,True):
                         count+=globe is not None and (flesh is None or globe.y<flesh.y-.0001)
                 visible[side]=count
             assert max(visible.values())<=2,'灰眉下的眼睑没有完成闭合'
+        for frame in (5,9,17,21):
+            scene.frame_set(frame)
+            sampled=surface(body)[1]
+            assert intersections(sampled,triangles,lips)==0 and intersections(sampled,triangles,orbit)==0,'表情过渡中唇睑自交：'+str((linear,label,frame))
         scene.frame_set(25)
         assert np.max(abs(points(cards.evaluated_get(graph).data.vertices)-start))<.00001,'表情收回后长须未复位'
-        report.append({'蒙皮':'实际四权重' if linear else '源保体积','动作':label,'须鬓穿肤交面':0,'中立口腔可见点':closed,'张口可见点':opened,'闭眼可见点':visible})
-args.report.write_text(json.dumps({'颊颞位移超过一毫米顶点数':int(np.count_nonzero(distance>.001)),'最大骨相变化米':float(distance.max()),'最长颏须米':float(max(length)),'长须独立毛簇':19,'切线法线变化采样':int(np.count_nonzero(normal_diff>.012)),'眨眼关节峰值':lid_motion,'动作回读':report,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
+        report.append({'蒙皮':'实际四权重' if linear else '源保体积','动作':label,'须鬓穿肤交面':0,'眼睑自交':0,'唇内外层自交':crossing,'嘴角上提米':smile,'中立口腔可见点':closed,'张口可见点':opened,'闭眼可见点':visible})
+args.report.write_text(json.dumps({'颊颞位移超过一毫米顶点数':int(np.count_nonzero(distance>.001)),'最大骨相变化米':float(distance.max()),'唇颊前伸回收米':recession,'最长颏须米':float(max(length)),'长须独立毛簇':19,'切线法线变化采样':int(np.count_nonzero(normal_diff>.012)),'眨眼关节峰值':lid_motion,'动作回读':report,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print('行脚土地的年长骨相、烘焙岁纹、霜眉银须、口腔与两种蒙皮表情检查通过。')

@@ -1,11 +1,13 @@
 """以完整人体、未裁切衣面与真实动作验证行脚土地的旅衣和包袱。"""
 import argparse
 import json
+import struct
 import sys
 from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -15,6 +17,7 @@ from runtime_emei import apply_surface_modifiers,restore_blink
 
 parser=argparse.ArgumentParser(description='实测土地旅衣和行路包袱')
 parser.add_argument('--source',type=Path,default=ROOT/'assets/灵脉纪_行脚土地.blend')
+parser.add_argument('--game',type=Path,help='可选的实际游戏 GLB，用于核对导出材质')
 parser.add_argument('--report',type=Path)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 bpy.ops.wm.open_mainfile(filepath=str(args.source))
@@ -33,12 +36,108 @@ assert len(straps)==4 and len(patches)>=4,'包袱缺少承托带或旅衣未补�
 mats={m for o in parts for m in o.data.materials}
 assert {m.name for m in mats}=={'行脚布_栗壳麻褐','行脚布_退色蓝灰','行脚布_旧靛青','行脚布_原麻线'},'缺少分工明确的麻、棉旧布'
 normal_images=set()
+fabric_values={}
 for mat in mats:
     shader=mat.node_tree.nodes.get('Principled BSDF')
     tex=shader.inputs['Base Color'].links[0].from_node.image
-    normal_images.add(shader.inputs['Normal'].links[0].from_node.inputs['Color'].links[0].from_node.image)
+    normal=shader.inputs['Normal'].links[0].from_node
+    normal_images.add(normal.inputs['Color'].links[0].from_node.image)
     assert tex.packed_file and tuple(tex.size)==(128,128),'染布图尺寸或嵌入错误'
-assert all(tex.name.startswith('织物_') and tex.packed_file for tex in normal_images),'未沿用既有经纬法线'
+    rough=shader.inputs['Roughness'].default_value
+    relief=normal.inputs['Strength'].default_value
+    tint=tuple(shader.inputs['Sheen Tint'].default_value[:3])
+    assert .84<rough<.94 and .17<relief<.41,mat.name+'的光泽或织纹浮雕强度超出实布范围'
+    assert 0<min(tint)<max(tint)<.12 and shader.inputs['Sheen Weight'].default_value>0,mat.name+'的纤维反光失去染色'
+    fabric_values[mat.name]={'粗糙度':round(rough,4),'织纹法线强度':round(relief,4),'绒光颜色':[round(x,6) for x in tint]}
+assert len(normal_images)==1 and all(tex.name.startswith('织物_平纹') and tex.packed_file for tex in normal_images),'未共用既有平纹法线'
+
+def measure_pitch(plane,space):
+    """量取三角形沿纹理两轴的斜率，按实际布面面积求单纱间距。"""
+    basis=plane[:,1:]-plane[:,:1]
+    edges=space[:,1:]-space[:,:1]
+    area=np.linalg.norm(np.cross(edges[:,0],edges[:,1]),axis=1)*.5
+    valid=(np.abs(np.linalg.det(basis))>1e-10)&(area>1e-12)
+    derivatives=np.linalg.solve(basis[valid],edges[valid])
+    pitches=np.linalg.norm(derivatives,axis=2)*1000/64
+    axes=[]
+    for axis in (0,1):
+        order=pitches[:,axis].argsort()
+        cumul=np.cumsum(area[valid][order])
+        axes.append(round(float(pitches[order[np.searchsorted(cumul,cumul[-1]*.5)],axis]),3))
+    return axes
+
+
+pitch_records={}
+for obj in [coat,bag,*panels]:
+    mesh=obj.data
+    mesh.calc_loop_triangles()
+    faces=[t for t in mesh.loop_triangles if mesh.materials[t.material_index] in mats]
+    uv=mesh.uv_layers.active.data
+    axes=measure_pitch(np.asarray([[uv[i].uv[:] for i in t.loops] for t in faces]),
+                       np.asarray([[mesh.vertices[i].co[:] for i in t.vertices] for t in faces]))
+    target=(.39,.44) if obj==coat else (.53,.60) if obj==bag else (.45,.52)
+    assert np.allclose(axes,target,rtol=.15),f'{obj.name} 经纬实距为 {axes} 毫米'
+    pitch_records[obj.name]=axes
+
+game_values={}
+game_pitches={}
+if args.game:
+    with args.game.open('rb') as file:
+        file.seek(12)
+        length,kind=struct.unpack('<I4s',file.read(8))
+        assert kind==b'JSON','游戏文件缺少 glTF 元数据'
+        game=json.loads(file.read(length))
+        length,kind=struct.unpack('<I4s',file.read(8))
+        assert kind==b'BIN\x00','游戏文件缺少二进制网格块'
+        binary=np.memmap(args.game,dtype='u1',mode='r',offset=file.tell(),shape=(length,))
+
+    def read_values(index,width):
+        a=game['accessors'][index]
+        view=game['bufferViews'][a['bufferView']]
+        dtype=np.dtype({5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']])
+        return np.ndarray((a['count'],width),dtype,binary,view.get('byteOffset',0)+a.get('byteOffset',0),
+                          (view.get('byteStride',dtype.itemsize*width),dtype.itemsize))
+
+    # 游戏网格已按材质合并。在静置姿态的肩胸、袋背凸面取样，避开同色裤装与线绳。
+    lod=next(m for m in game['meshes'] if m['name']=='GOD_TD_LOD0')
+    for primitive in lod['primitives']:
+        name=game['materials'][primitive['material']]['name']
+        if name not in {'行脚布_旧靛青','行脚布_退色蓝灰','行脚布_栗壳麻褐'}:
+            continue
+        xyz=read_values(primitive['attributes']['POSITION'],3)
+        uv=read_values(primitive['attributes']['TEXCOORD_0'],2)
+        indices=read_values(primitive['indices'],1).reshape(-1,3)
+        x,height,front=xyz[indices].mean(axis=1).T
+        chest=name=='行脚布_旧靛青'
+        region=((np.abs(x)<.14)&(height>1.24)&(height<1.48)&(front>.075) if chest
+                else (front<-.242)&(height>1.12)&(height<1.41))
+        tris=indices[region]
+        assert len(tris)>150,name+'游戏布面采样不足'
+        measured=measure_pitch(uv[tris],xyz[tris])
+        target=(.39,.44) if chest else (.53,.60)
+        assert np.allclose(measured,target,rtol=.15 if chest else .35),name+'游戏局部纱线节距异常'
+        game_pitches[name]={'采样部位':'前胸' if chest else '袋背','三角面数':len(tris),'经纬中位间距毫米':measured}
+    assert len(game_pitches)==3,'游戏成衣缺少可测的胸襟或袋背布面'
+    for material in game['materials']:
+        name=material['name']
+        if name not in fabric_values:
+            continue
+        sheen=material['extensions']['KHR_materials_sheen']
+        tex=material['normalTexture']
+        normal_image=game['images'][game['textures'][tex['index']]['source']]
+        assert normal_image['name']==next(iter(normal_images)).name and 'bufferView' in normal_image,name+'游戏法线未嵌入'
+        assert np.isclose(tex['scale'],fabric_values[name]['织纹法线强度']),name+'游戏凹凸强度与源件不符'
+        assert np.isclose(material['pbrMetallicRoughness']['roughnessFactor'],fabric_values[name]['粗糙度']),name+'游戏粗糙度与源件不符'
+        assert np.allclose(sheen['sheenColorFactor'],fabric_values[name]['绒光颜色'],atol=1e-6),name+'游戏边缘反光与源件不符'
+        assert np.isclose(sheen['sheenRoughnessFactor'],.80),name+'绒光未保持漫散射'
+        game_values[name]={
+            '粗糙度':round(material['pbrMetallicRoughness']['roughnessFactor'],4),
+            '织纹法线强度':round(tex['scale'],4),
+            '法线贴图':normal_image['name'],
+            '镜面反射系数':round(material['extensions']['KHR_materials_specular']['specularFactor'],4),
+            '绒光颜色':[round(x,6) for x in sheen['sheenColorFactor']],
+            '绒光粗糙度':round(sheen['sheenRoughnessFactor'],4)}
+    assert game_values.keys()==fabric_values.keys(),'游戏中织物材质数量不符'
 bm=bmesh.new()
 bm.from_mesh(coat.data)
 edges={e for e in bm.edges if e.is_boundary}
@@ -75,6 +174,9 @@ for obj in panels:
     n,m=obj['顺布行列']
     thickness=[(obj.data.vertices[k+n*m].co-obj.data.vertices[k].co).length for k in range(n*m)]
     assert min(thickness)>.0008 and max(thickness)<.003,'补布或软带厚度异常'
+    sides=[p for p in obj.data.polygons if min(p.vertices)<n*m<=max(p.vertices)]
+    assert len(sides)==2*(n+m)-4 and all(p.use_smooth for p in sides),obj.name+'窄断面未保持连续'
+    assert sum(e.use_edge_sharp for e in obj.data.edges)==2*len(sides),obj.name+'两侧折边未独立着光'
 for mod in body.modifiers:
     if mod.type=='MASK':
         mod.show_viewport=False
@@ -175,6 +277,12 @@ if failures:
     print('异常总数',len(failures),'各部件首例',list({(v[3],v[4]):v for v in reversed(failures) if len(v)>3}.values()),flush=True)
 assert not failures,'旅衣或包袱动作未通过 '+str(failures[:5])
 report={'原衣口数':mouths,'新增布料部件数':len(parts),'共用经纬法线数':len(normal_images),'包袱承重布角':len(straps),'动作抽样':modes,'结果':'通过'}
+report.update({'经纬实测中位间距毫米':pitch_records,'源织物表面':fabric_values})
+# 首版正式源的独立测量作为历史对照，当前值由上方三角面面积计权计算。
+report['调整前留存实测经纬中位间距毫米']={'守脉袍_交领上衣':[5.752,5.580],'行脚衣_拼布扎口包袱':[1.166,1.225]}
+if args.game:
+    report['游戏织物材质回读']=game_values
+    report['游戏近景网格纹距回读']=game_pitches
 if args.report:
     args.report.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(report,ensure_ascii=False),flush=True)

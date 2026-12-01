@@ -142,9 +142,12 @@ def prepare_runtime(c,rig):
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                socket={v for v in editable.verts if abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                protected_vertices={v for v in editable.verts if abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                if c.name=='GOD_TD':
+                    # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
+                    protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
                 for face in editable.faces:
-                    if all(v not in socket for v in face.verts):
+                    if all(v not in protected_vertices for v in face.verts):
                         face.select_set(True)
                 bmesh.update_edit_mesh(obj.data,loop_triangles=False,destructive=False)
                 bpy.ops.mesh.decimate(ratio=ratio)

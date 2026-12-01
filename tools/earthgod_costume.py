@@ -4,23 +4,64 @@ import math
 import bmesh
 import bpy
 import numpy as np
+from bpy_extras.mesh_utils import mesh_linked_uv_islands
 from mathutils import Vector
 
 from geometry import Surface,stroke
 from human_topology import normalized,surface_projector
 
 
+def fit_weave_pitch(obj,thread_counts,pitch_mm):
+    """按各裁片的实长和面积中位数独立校准经纬重复，保留原来的 UV 接缝。"""
+    mesh=obj.data
+    mesh.calc_loop_triangles()
+    uv=mesh.uv_layers.active.data
+    triangles=[[] for face in mesh.polygons]
+    for tri in mesh.loop_triangles:
+        a,b,c=(uv[i].uv for i in tri.loops)
+        ab,ac=b-a,c-a
+        det=ab.cross(ac)
+        if abs(det)<1e-10 or tri.area<1e-12:
+            continue
+        p,q,r=(mesh.vertices[i].co for i in tri.vertices)
+        du=((q-p)*ac.y-(r-p)*ab.y)/det
+        dv=((r-p)*ab.x-(q-p)*ac.x)/det
+        triangles[tri.polygon_index].append((du.length,dv.length,tri.area))
+    target=np.asarray(thread_counts)*np.asarray(pitch_mm)*.001
+    for island in mesh_linked_uv_islands(mesh):
+        samples=np.asarray([t for face in island for t in triangles[face]])
+        if not len(samples):
+            continue
+        scale=[]
+        for j in (0,1):
+            ordered=samples[np.argsort(samples[:,j])]
+            area=np.cumsum(ordered[:,2])
+            scale.append(ordered[np.searchsorted(area,area[-1]*.5),j]/target[j])
+        for face in island:
+            for index in mesh.polygons[face].loop_indices:
+                u,v=uv[index].uv
+                uv[index].uv=(u*scale[0],v*scale[1])
+
+
 def dyed_cloth(source,name,color,seed):
     mat=source.copy()
     mat.name='行脚布_'+name
     shader=mat.node_tree.nodes.get('Principled BSDF')
-    shader.inputs['Roughness'].default_value=.83
-    shader.inputs['Specular IOR Level'].default_value=.25
-    shader.inputs['Sheen Weight'].default_value=.14
+    rough,strength={'旧靛青':(.88,.28),'退色蓝灰':(.86,.26),'栗壳麻褐':(.91,.38),'原麻线':(.92,.19)}[name]
+    shader.inputs['Roughness'].default_value=rough
+    shader.inputs['Specular IOR Level'].default_value=.21
+    shader.inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=strength
+    # glTF 从 Tint 导出实际绒光强度。把弱纤维反光写在颜色内，源件与游戏才能一致。
+    shader.inputs['Sheen Weight'].default_value=1
+    shader.inputs['Sheen Tint'].default_value=(*[.016+.24*v for v in color],1)
+    shader.inputs['Sheen Roughness'].default_value=.80
     # 靛缸染色在布节上深浅不均；斜纹和平纹的切线法线仍共用原有织物图。
     y,x=np.mgrid[:128,:128]/128
     rng=np.random.default_rng(seed)
-    slubs=rng.normal(0,.012,(128,1))+rng.normal(0,.009,(1,128))
+    ends=np.arange(128)//2
+    warp=rng.normal(0,.046,(1,64))[:,ends]
+    weft=rng.normal(0,.034,(64,1))[ends]
+    slubs=warp*(.55+.45*np.cos(math.tau*y*2+x*5)**2)+weft*(.55+.45*np.sin(math.tau*x*3-y*3)**2)
     wear=.015*np.cos(math.tau*(2*x+y))+.012*np.sin(math.tau*(3*y-x))+.006*np.cos(math.tau*7*y)
     values=np.ones((128,128,4),dtype=np.float32)
     values[:,:,:3]=np.asarray(color)[None,None,:]**(1/2.2)*(1+wear+slubs)[:,:,None]
@@ -30,6 +71,38 @@ def dyed_cloth(source,name,color,seed):
     shader.inputs['Base Color'].links[0].from_node.image=image
     mat.diffuse_color=(*color,1)
     return mat
+
+
+def finish_weave(c):
+    for obj in c.objects:
+        if obj.name=='守脉袍_交领上衣':
+            fit_weave_pitch(obj,(64,64),(.39,.44))
+        if obj.name.startswith('神将袍_贴合圆领') or '裁片厚度米' in obj:
+            fit_weave_pitch(obj,(64,64),(.45,.52))
+            if '裁片厚度米' in obj:
+                rows,cols=obj['顺布行列']
+                count=rows*cols
+                for face in obj.data.polygons:
+                    if min(face.vertices)<count<=max(face.vertices):
+                        # 只切开两条折线，狭窄断面中相邻裁段仍共享法线与游戏顶点。
+                        for i in face.loop_indices:
+                            edge=obj.data.edges[obj.data.loops[i].edge_index]
+                            if (edge.vertices[0]<count)==(edge.vertices[1]<count):
+                                edge.use_edge_sharp=True
+        if obj.name=='行脚衣_拼布扎口包袱':
+            # 纵缝只在 UV 上分开，绕回第一根经线时继续上一段的相位。
+            uv=obj.data.uv_layers.active.data
+            for face in obj.data.polygons:
+                us=[uv[i].uv.x for i in face.loop_indices]
+                if len(face.vertices)==4 and max(us)-min(us)>4.5:
+                    for i in face.loop_indices:
+                        if uv[i].uv.x<.1:
+                            uv[i].uv.x+=9
+                if len(face.vertices)==3:
+                    for i in face.loop_indices:
+                        v=obj.data.vertices[obj.data.loops[i].vertex_index].co
+                        uv[i].uv=(v.x/.034,v.y/.034)
+            fit_weave_pitch(obj,(64,64),(.53,.60))
 
 
 def finish(surf,name,c,mat,rig):
@@ -341,3 +414,4 @@ def build_costume(c,rig):
             stroke(frog,[p for p,n,w in pts],.0019,lambda k:pts[k][2],6)
     finish(frog,'布结与盘扣',c,twine,rig)
     finish(stitches,'补片与背带纳缝',c,twine,rig)
+    finish_weave(c)
