@@ -1,0 +1,229 @@
+"""制作赤金虹膜与轻收的上睑，保留原眼球和闭眼峰值。"""
+import math
+
+import bpy
+import numpy as np
+from mathutils import Quaternion,Vector
+from mathutils.geometry import barycentric_transform
+
+from geometry import Surface
+from guardian_eyelids import _visible_sections
+from human_topology import normalized
+
+
+def refine_eyes(c,rig):
+    for obj in [o for o in c.objects if o.name.startswith(('连续人体_','剑修眼睑_'))]:
+        mesh=obj.data
+        points=np.array([v.co[:] for v in mesh.vertices],dtype=np.float32)
+        peak=np.array([v.co[:] for v in mesh.shape_keys.key_blocks['合睑贴合'].data],dtype=np.float32)
+        for vertex in mesh.vertices:
+            side='L' if vertex.co.x>0 else 'R'
+            center=Vector(rig['眼睑拟合轴心_'+side])
+            offset=vertex.co-center
+            if offset.y>-.006 or not 0<offset.z<.025 or abs(offset.x)>.020:
+                continue
+            weight=sum(g.weight for g in vertex.groups if obj.vertex_groups[g.group].name=='orbicularis03.'+side)
+            across=max(0,min(1,(.019-abs(offset.x))/.006))
+            angle=.055*weight*across*across*(3-2*across)
+            points[vertex.index]=(center+Quaternion((1,0,0),angle)@offset)[:]
+        mesh.vertices.foreach_set('co',points.ravel())
+        mesh.shape_keys.key_blocks['基形'].data.foreach_set('co',points.ravel())
+        mesh.shape_keys.key_blocks['合睑贴合'].data.foreach_set('co',peak.ravel())
+        mesh.update()
+        obj['上睑造型']='沿原眼球弧面轻收静止上睑，闭眼峰值保持原坐标'
+    eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
+    material=eyes.data.materials[0]
+    material.name='祝融_赤金眼球'
+    nodes=material.node_tree.nodes
+    links=material.node_tree.links
+    shader=nodes.get('Principled BSDF')
+    for node in list(nodes):
+        if node.type not in ['BSDF_PRINCIPLED','OUTPUT_MATERIAL']:
+            nodes.remove(node)
+    size=1024
+    y,x=np.indices((size,size),dtype=np.float32)
+    x=(x+.5)/size
+    y=(y+.5)/size
+    pixels=np.ones((size,size,4),dtype=np.float32)
+    pixels[:,:,:3]=(.70,.685,.645)
+    height=np.zeros((size,size),dtype=np.float32)
+    for index,(cx,cy) in enumerate([(.2915,.2915),(.7065,.7015)]):
+        dx,dy=x-cx,y-cy
+        radius=np.sqrt(dx*dx+dy*dy)/.101
+        angle=np.arctan2(dy,dx)
+        rng=np.random.default_rng(6201+index)
+        sectors=rng.uniform(-1,1,512)
+        noise=sectors[np.floor((angle+math.pi)/math.tau*511).astype(int)]
+        streak=(.48*np.sin(angle*157+.7*np.sin(radius*29+angle*7))+
+                .28*np.sin(angle*283+radius*11)+.15*np.sin(angle*389-radius*17)+.22*noise)
+        collarette=np.exp(-((radius-.43-.025*np.sin(angle*19))/.055)**2)
+        warm=np.exp(-((radius-.39)/.21)**2)
+        color=np.stack((.34+.12*warm,.205+.035*warm,.052-.016*warm),axis=2)
+        color*=1+streak[:,:,None]*(.26+.12*np.sin(radius*7)**2)[:,:,None]
+        color*=1-.28*collarette[:,:,None]
+        limbus=np.clip((radius-.88)/.12,0,1)
+        color=color*(1-limbus[:,:,None])+np.array((.085,.054,.024))*limbus[:,:,None]
+        pupil=np.clip((radius-.278)/.028,0,1)
+        color=color*pupil[:,:,None]+np.array((.009,.007,.005))*(1-pupil[:,:,None])
+        blend=np.clip((1.012-radius)/.022,0,1)
+        pixels[:,:,:3]=pixels[:,:,:3]*(1-blend[:,:,None])+color*blend[:,:,None]
+        fibers=streak*.000005*np.clip((radius-.29)/.12,0,1)*np.clip((1-radius)/.1,0,1)
+        height+=fibers
+        vessels=np.zeros_like(radius)
+        for branch in range(11):
+            root=rng.uniform(-math.pi,math.pi)
+            curve=root+.035*np.sin(radius*9+branch)+.022*np.sin(radius*17+branch*.7)
+            distance=np.arctan2(np.sin(angle-curve),np.cos(angle-curve))
+            width=.0014+.0016*np.clip((radius-1.2)/2,0,1)
+            line=np.exp(-(distance/width)**2)*np.clip((radius-1.15)/.6,0,1)*np.clip((3.5-radius)/.8,0,1)
+            vessels=np.maximum(vessels,line)
+        vessels*=.12
+        pixels[:,:,:3]*=1-vessels[:,:,None]*np.array((.15,.62,.68))
+        pink=np.exp(-((radius-1.18)/.12)**2)*.05
+        pixels[:,:,:3]*=1-pink[:,:,None]*np.array((.10,.46,.52))
+    # 原外层角膜独立占据右下小区；保持透空，让眼睑采样继续查询后面的实眼球。
+    pixels[(x>.87)&(y<.135),3]=0
+    dy,dx=np.gradient(height,1/size)
+    normal=np.stack((-dx/.10,-dy/.10,np.ones_like(x)),axis=2)
+    normal/=np.linalg.norm(normal,axis=2)[:,:,None]
+    normal_pixels=np.ones_like(pixels)
+    normal_pixels[:,:,:3]=normal*.5+.5
+    for name,data,space in [('祝融_赤金虹膜',pixels,'sRGB'),('祝融_虹膜切线法线',normal_pixels,'Non-Color')]:
+        image=bpy.data.images.new(name,size,size,alpha=space=='sRGB')
+        image.colorspace_settings.name=space
+        image.pixels.foreach_set(data.ravel())
+        image.pack()
+        texture=nodes.new('ShaderNodeTexImage')
+        texture.image=image
+        if space=='sRGB':
+            links.new(texture.outputs['Color'],shader.inputs['Base Color'])
+            links.new(texture.outputs['Alpha'],shader.inputs['Alpha'])
+            continue
+        mapping=nodes.new('ShaderNodeNormalMap')
+        mapping.inputs['Strength'].default_value=.32
+        links.new(texture.outputs['Color'],mapping.inputs['Color'])
+        links.new(mapping.outputs['Normal'],shader.inputs['Normal'])
+    shader.inputs['Roughness'].default_value=.19
+    shader.inputs['Specular IOR Level'].default_value=.32
+    eyes['虹膜造型']='赤金放射纤维、褐色虹膜缘、瞳孔收边与低对比巩膜血管；无自发光'
+    bpy.context.view_layer.update()
+
+
+def add_waterline(c,rig,donor,project,skin):
+    from eye_surface import eye_sampler
+
+    body=next(o for o in c.objects if o.name.startswith('连续人体_'))
+    eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
+    graph=bpy.context.evaluated_depsgraph_get()
+    sample=eye_sampler(eyes,graph)
+    paths=[]
+    for side in ['L','R']:
+        sections=_visible_sections(rig.data.bones['eye.'+side].head_local,skin,sample,columns=129,rows=449)
+        # 合睑时眦部略向两侧展开，内缘延入静止睑裂两端的皮肤。
+        first,last=sections[0],sections[-1]
+        sections=[(first[0]-.0005,first[1]+Vector((-.0005,0,0)),first[2]+Vector((-.0005,0,0))),
+                  *sections,(last[0]+.0005,last[1]+Vector((.0005,0,0)),last[2]+Vector((.0005,0,0)))]
+        for edge in [1,2]:
+            rows=[]
+            for x,lo,hi in sections:
+                point,normal,index,_=skin.find_nearest(lo if edge==1 else hi)
+                triangle=tuple(donor.data.polygons[index].vertices)
+                a,b,d=[donor.data.vertices[i].co for i in triangle]
+                bary=barycentric_transform(point,a,b,d,Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1)))
+                rows.append((point+normal*.000025,normal,project(point),triangle,bary))
+            paths.append(rows)
+    for rows in paths:
+        names=sorted({name for row in rows for name in row[2]})
+        weights=np.array([[row[2].get(name,0) for name in names] for row in rows])
+        for _ in range(4):
+            weights[1:-1]=(weights[:-2]+2*weights[1:-1]+weights[2:])/4
+        for row,values in zip(rows,weights):
+            row[2].clear()
+            row[2].update(normalized(dict(zip(names,values))))
+    material=bpy.data.materials.new('祝融_睑缘湿润')
+    material.use_nodes=True
+    shader=material.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Base Color'].default_value=(.40,.17,.12,1)
+    shader.inputs['Roughness'].default_value=.28
+    shader.inputs['Specular IOR Level'].default_value=.38
+    surface=Surface()
+    for rows in paths:
+        rings=[]
+        for j,(point,normal,_,_,_) in enumerate(rows):
+            tangent=(rows[min(j+1,len(rows)-1)][0]-rows[max(0,j-1)][0]).normalized()
+            across=tangent.cross(normal).normalized()
+            radius=.00032+.00002*(2*j/(len(rows)-1)-1)**2
+            rings.append((point,across*radius,tangent.cross(across)*radius))
+        surface.loft(rings,lambda j,a:rows[j][2],8)
+    obj=surface.build('火祭眼_睑缘湿线',c,material,rig)
+    obj['用途']='有实体截面的上下睑内缘，随原眼睑与合睑矫正共同运动'
+    scene=bpy.context.scene
+    action=bpy.data.actions[rig.name+'_眨眼']
+    rig.animation_data_create().action=action
+    rig.animation_data.action_slot=action.slots[0]
+    scene.frame_set(13)
+    bpy.context.view_layer.update()
+    evaluated=body.evaluated_get(graph)
+    mesh=evaluated.to_mesh()
+    closed=[v.co.copy() for v in mesh.vertices]
+    normals=[v.normal.copy() for v in mesh.vertices]
+    evaluated.to_mesh_clear()
+    target=Surface()
+    for rows in paths:
+        points=[]
+        directions=[]
+        for _,_,_,triangle,bary in rows:
+            point=sum((closed[index]*weight for index,weight in zip(triangle,bary)),Vector())
+            normal=sum((normals[index]*weight for index,weight in zip(triangle,bary)),Vector()).normalized()
+            points.append(point+normal*.000025)
+            directions.append(normal)
+        rings=[]
+        for j,point in enumerate(points):
+            tangent=(points[min(j+1,len(points)-1)]-points[max(0,j-1)]).normalized()
+            across=tangent.cross(directions[j]).normalized()
+            radius=.00032+.00002*(2*j/(len(points)-1)-1)**2
+            rings.append((point,across*radius,tangent.cross(across)*radius))
+        target.loft(rings,lambda j,a:{},8)
+    original=np.array([v.co[:] for v in obj.data.vertices],dtype=np.float32)
+    obj.shape_key_add(name='基形',from_mix=False)
+    key=obj.shape_key_add(name='合睑贴合',from_mix=False)
+    key.value=1.
+
+    def posed():
+        evaluated=obj.evaluated_get(graph)
+        mesh=evaluated.to_mesh()
+        points=np.array([v.co[:] for v in mesh.vertices],dtype=np.float64)
+        evaluated.to_mesh_clear()
+        return points
+
+    base=posed()
+    axes=[]
+    for axis in range(3):
+        trial=original.copy()
+        trial[:,axis]+=.005
+        key.data.foreach_set('co',trial.ravel())
+        obj.data.update()
+        bpy.context.view_layer.update()
+        axes.append((posed()-base)/.005)
+    change=np.asarray(target.vertices)-base
+    corrected=original+np.linalg.solve(np.stack(axes,axis=2),change[:,:,None])[:,:,0]
+    key.data.foreach_set('co',corrected.astype(np.float32).ravel())
+    driver=key.driver_add('value').driver
+    driver.type='SUM'
+    control=driver.variables.new()
+    control.type='SINGLE_PROP'
+    control.targets[0].id=rig
+    control.targets[0].data_path='["合睑贴合"]'
+    obj.data.update()
+    bpy.context.view_layer.update()
+    error=float(np.linalg.norm(posed()-np.asarray(target.vertices),axis=1).max())
+    obj['合睑曲面拟合最大误差米']=error
+    assert error<.00001,'睑缘合睑曲面拟合误差过大：'+str(error)
+    print('睑缘闭眼曲面拟合最大误差米：'+str(error),flush=True)
+    rig.animation_data_clear()
+    rig['合睑贴合']=0.
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()
+    scene.frame_set(1)
+    obj.data.update()
+    bpy.context.view_layer.update()

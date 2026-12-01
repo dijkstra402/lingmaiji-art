@@ -42,11 +42,11 @@ def _angular_shift(point,center,xs,lower,upper):
     return 0.
 
 
-def _visible_sections(eye,skin,sample):
+def _visible_sections(eye,skin,sample,columns=65,rows=113):
     sections=[]
-    for x in np.linspace(eye.x-.020,eye.x+.020,65):
+    for x in np.linspace(eye.x-.020,eye.x+.020,columns):
         visible=[]
-        for z in np.linspace(eye.z-.009,eye.z+.009,113):
+        for z in np.linspace(eye.z-.009,eye.z+.009,rows):
             origin=Vector((x,-.35,z))
             globe=sample(origin)
             if globe is None:

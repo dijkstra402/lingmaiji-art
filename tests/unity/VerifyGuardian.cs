@@ -198,9 +198,11 @@ public static class VerifyGuardian
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
         var emissionDifference = 0f;
         var skinDifference = 0f;
+        var eyeDifference = 0f;
+        var viewCount = fire ? 16 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
-        for (var view = 0; view < 13; view++)
+        for (var view = 0; view < viewCount; view++)
         {
             clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
             aura.gameObject.SetActive(view == 6);
@@ -234,10 +236,21 @@ public static class VerifyGuardian
                 camera.transform.LookAt(new Vector3(0, earth ? 1.64f : 1.68f, 0));
                 camera.fieldOfView = 22;
             }
-            if (view >= 11)
+            if (view >= 11 && view <= 12)
             {
                 var clip = clips.Single(c => c.name.Contains(new[] { "眨眼", "微笑" }[view - 11]));
                 clip.SampleAnimation(instance, clip.length * .5f);
+            }
+            if (view >= 13)
+            {
+                camera.transform.position = new Vector3(-.015f, 1.712f, .56f);
+                camera.transform.LookAt(new Vector3(0, 1.704f, .13f));
+                camera.fieldOfView = 18;
+                if (view >= 14)
+                {
+                    var clip = clips.Single(c => c.name.Contains("眨眼"));
+                    clip.SampleAnimation(instance, clip.length * (view == 14 ? .5f : 10f / 24f));
+                }
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
@@ -275,6 +288,20 @@ public static class VerifyGuardian
                 Assert.IsTrue(skinDifference > .000001f, "肤质法线没有参与实际面部着色");
                 skin.SetFloat("_BumpScale", strength);
             }
+            if (view == 13)
+            {
+                var eye = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/祝融_赤金眼球.mat");
+                Assert.IsTrue(eye.IsKeywordEnabled("_NORMALMAP") && eye.GetTexture("_BumpMap") != null, "虹膜细纹未进入实际材质");
+                Assert.IsFalse(eye.IsKeywordEnabled("_EMISSION"), "虹膜不应自发光");
+                var strength = eye.GetFloat("_BumpScale");
+                eye.SetFloat("_BumpScale", 0);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                eyeDifference = image.GetPixels().Select((c, i) => Mathf.Abs(c.r - pixels[i].r) + Mathf.Abs(c.g - pixels[i].g) + Mathf.Abs(c.b - pixels[i].b)).Average();
+                Assert.IsTrue(eyeDifference > .0000001f, "虹膜细纹没有参与实际着色");
+                eye.SetFloat("_BumpScale", strength);
+            }
             UnityEngine.Object.DestroyImmediate(image);
         }
         camera.targetTexture = null;
@@ -286,11 +313,12 @@ public static class VerifyGuardian
             "  \"Unity版本\": \"" + Application.unityVersion + "\",\n" +
             "  \"独立动作\": 14,\n" +
             "  \"" + hingeLabel + "\": 20,\n" +
-            "  \"预览视角\": 13,\n" +
+            "  \"预览视角\": " + viewCount + ",\n" +
             "  \"形态法线\": \"沿用骨骼变形后的源法线\",\n" +
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
+            (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
             "  \"静音\": true,\n" +
             "  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, title + "Unity检查.json"), report);

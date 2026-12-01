@@ -134,7 +134,7 @@ def prepare_runtime(c,rig):
             obj.select_set(True)
             bpy.context.view_layer.objects.active=obj
             protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色','神将须_毛簇卡片','行脚须_毛簇卡片'))
-            layered=source.name=='守脉袍_束腰' or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲','火祭衣_前斜帛','火祭衣_背斜帛','火祭衣_过肩帛','火祭衣_裙片_'))
+            layered=source.name in ['守脉袍_束腰','火祭眼_睑缘湿线'] or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲','火祭衣_前斜帛','火祭衣_背斜帛','火祭衣_过肩帛','火祭衣_裙片_'))
             ratio=.90 if level==2 and source.name.startswith('守脉袍_交领上衣') else .5 if level==2 and source.name=='守脉袍_束腰' else 1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
             if c.name=='CHR_M01_EM01' and level==2 and source==body:
                 ratio=.18
