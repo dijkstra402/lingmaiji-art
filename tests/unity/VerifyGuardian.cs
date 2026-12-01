@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -149,6 +150,8 @@ public static class VerifyGuardian
         var lidMovement = eyelids.Select((b, i) => Vector3.Distance(b.localPosition, lidStart[i])).ToArray();
         var maxLidNormalError = 0f;
         var maxLidTangentError = 0f;
+        var maxSeamNormalError = 0f;
+        var seamPairs = 0;
         foreach (var level in levels)
         {
             var mesh = level.sharedMesh;
@@ -169,15 +172,23 @@ public static class VerifyGuardian
             level.BakeMesh(surface);
             var actualNormals = surface.normals;
             var actualTangents = surface.tangents;
+            var posedVertices = surface.vertices;
+            var baseNormals = mesh.normals;
+            var groups = Enumerable.Range(0, vertices.Length).GroupBy(i => (vertices[i], baseNormals[i], posedVertices[i])).Select(g => g.ToArray()).ToArray();
+            var unique = new HashSet<int>(groups.Where(g => g.Length == 1).Select(g => g[0]));
+            var seams = groups.Where(g => g.Length > 1 && g.Any(i => morphNormals[i].sqrMagnitude > .00000001f)).ToArray();
+            seamPairs += seams.Sum(g => g.Length - 1);
+            maxSeamNormalError = Mathf.Max(maxSeamNormalError, seams.Max(g => g.Max(i => Vector3.Angle(actualNormals[g[0]], actualNormals[i]))));
+            Assert.IsTrue(maxSeamNormalError < 1, "合睑连续表面的拆点法线断开：" + maxSeamNormalError);
             surface.RecalculateNormals();
             surface.RecalculateTangents();
             var referenceNormals = surface.normals;
             var referenceTangents = surface.tangents;
-            var changing = Enumerable.Range(0, vertices.Length).Where(i => morphPositions[i].sqrMagnitude > 1e-12f).ToArray();
+            var changing = Enumerable.Range(0, vertices.Length).Where(i => morphPositions[i].sqrMagnitude > 1e-12f && unique.Contains(i)).ToArray();
             maxLidNormalError = Mathf.Max(maxLidNormalError, changing.Max(i => Vector3.Angle(actualNormals[i], referenceNormals[i])));
             maxLidTangentError = Mathf.Max(maxLidTangentError, changing.Max(i => Vector3.Angle(actualTangents[i], referenceTangents[i])));
             UnityEngine.Object.DestroyImmediate(surface);
-            Assert.IsTrue(maxLidNormalError < 1 && maxLidTangentError < 1, "合睑方向偏离实际变形曲面：" + maxLidNormalError + "／" + maxLidTangentError);
+            Assert.IsTrue(maxLidNormalError < 1 && maxLidTangentError < 1, "合睑连续区域方向偏离实际变形曲面：" + maxLidNormalError + "／" + maxLidTangentError);
             foreach (var clip in clips)
             {
                 foreach (var t in new[] { 0f, 9f / 24f, 10f / 24f, 11f / 24f, .5f, 13f / 24f, 14f / 24f, 15f / 24f, 1f })
@@ -341,8 +352,10 @@ public static class VerifyGuardian
             "  \"" + hingeLabel + "\": 20,\n" +
             "  \"预览视角\": " + viewCount + ",\n" +
             "  \"形态法线\": \"闭眼实际姿态逆蒙皮矫正，静止部位保留源方向\",\n" +
-            "  \"合睑法线最大误差度\": " + maxLidNormalError.ToString(cultureInfo) + ",\n" +
-            "  \"合睑切线最大误差度\": " + maxLidTangentError.ToString(cultureInfo) + ",\n" +
+            "  \"连续区域法线最大误差度\": " + maxLidNormalError.ToString(cultureInfo) + ",\n" +
+            "  \"连续区域切线最大误差度\": " + maxLidTangentError.ToString(cultureInfo) + ",\n" +
+            "  \"拆点法线最大跳变度\": " + maxSeamNormalError.ToString(cultureInfo) + ",\n" +
+            "  \"拆点检查对数\": " + seamPairs + ",\n" +
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +

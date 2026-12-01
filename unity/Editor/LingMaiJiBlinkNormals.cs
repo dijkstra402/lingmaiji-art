@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -54,11 +55,35 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
             // 从真实闭眼几何取得方向，再逆蒙皮回静止空间；静止部件保留原法线。
             var surface = new Mesh();
             renderer.BakeMesh(surface);
-            surface.RecalculateNormals();
+            var sourcePoints = mesh.vertices;
+            var baseNormals = mesh.normals;
+            var evaluatedPoints = surface.vertices;
+            var map = new int[evaluatedPoints.Length];
+            var groups = new Dictionary<(Vector3, Vector3, Vector3), int>();
+            var joinedPoints = new List<Vector3>();
+            // 只在参照中连接同源、同方向、同求值位置的拆点，保留硬边与闭眼接触层。
+            for (var i = 0; i < map.Length; i++)
+            {
+                var point = (sourcePoints[i], baseNormals[i], evaluatedPoints[i]);
+                if (groups.TryGetValue(point, out var index))
+                {
+                    map[i] = index;
+                    continue;
+                }
+                map[i] = joinedPoints.Count;
+                groups.Add(point, map[i]);
+                joinedPoints.Add(evaluatedPoints[i]);
+            }
+            var joined = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            joined.vertices = joinedPoints.ToArray();
+            joined.triangles = triangles.Select(i => map[i]).ToArray();
+            joined.RecalculateNormals();
+            var smoothNormals = joined.normals;
+            surface.normals = map.Select(i => smoothNormals[i]).ToArray();
+            UnityEngine.Object.DestroyImmediate(joined);
             surface.RecalculateTangents();
             var targetNormals = surface.normals;
             var targetTangents = surface.tangents;
-            var baseNormals = mesh.normals;
             var baseTangents = mesh.tangents;
             var bindposes = mesh.bindposes;
             var matrices = renderer.bones.Select((bone, i) => renderer.transform.worldToLocalMatrix * bone.localToWorldMatrix * bindposes[i]).ToArray();
