@@ -1,0 +1,110 @@
+"""从神将源文件或实际游戏文件静音预览正常、觉醒与动作近景。"""
+import argparse
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from build_library import camera,light,scene_settings
+from geometry import box
+
+parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
+parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
+parser.add_argument('--view',choices=['front','back','face','armor','grip','weapon','awakening'],default='front')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查'],default='站立')
+parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
+args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+path=ROOT/'assets/灵脉纪_镇脉神将.blend' if args.format=='source' else ROOT/'assets/runtime/gods/GOD_ZM.glb' if args.format=='glb' else ROOT/'exports/GOD_ZM/GOD_ZM.fbx'
+if args.view=='weapon' and args.format!='source':
+    path=ROOT/'assets/runtime/weapons/WPN_JI_ZM01.glb' if args.format=='glb' else ROOT/'exports/WPN_JI_ZM01/WPN_JI_ZM01.fbx'
+if not path.is_file():
+    parser.error('缺少神将模型，请先制作源文件或导出对应游戏格式。')
+if args.format=='source':
+    bpy.ops.wm.open_mainfile(filepath=str(path))
+    bpy.context.window.scene=bpy.data.scenes['镇关长戟_编辑' if args.view=='weapon' else '镇脉神将_编辑']
+    for obj in bpy.data.collections['GOD_ZM_AWK'].objects:
+        obj.hide_render=args.view!='awakening'
+        if args.view!='weapon':
+            obj.hide_set(False)
+if args.format=='glb':
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(path),disable_bone_shape=True)
+    if args.view!='weapon':
+        preview=bpy.data.scenes.new('神将游戏静音预览')
+        for obj in bpy.data.objects:
+            if obj.type=='ARMATURE' or obj.name=='GOD_ZM_LOD0' or (args.view=='awakening' and obj.name=='GOD_ZM_AWKFX'):
+                preview.collection.objects.link(obj)
+        bpy.context.window.scene=preview
+if args.format=='fbx':
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=str(path))
+    for obj in bpy.context.scene.objects:
+        if obj.type!='MESH':
+            continue
+        obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name=='GOD_ZM_AWKFX' and args.view!='awakening')
+scene=bpy.context.scene
+if args.view!='weapon':
+    rig=next(o for o in scene.objects if o.type=='ARMATURE')
+    rig.animation_data_create()
+    for track in rig.animation_data.nla_tracks:
+        track.mute=True
+    action=next(a for a in bpy.data.actions if a.name.endswith('_'+args.pose))
+    rig.animation_data.action=action
+    rig.animation_data.action_slot=action.slots[0]
+    scene.frame_set(args.frame)
+bpy.context.view_layer.update()
+graph=bpy.context.evaluated_depsgraph_get()
+points=[]
+for obj in scene.objects:
+    if obj.type!='MESH' or obj.hide_render:
+        continue
+    if args.view in ['face','armor'] and obj.name.startswith('镇关戟_'):
+        continue
+    evaluated=obj.evaluated_get(graph)
+    mesh=evaluated.to_mesh()
+    points.extend(obj.matrix_world@v.co for v in mesh.vertices if args.view not in ['face','armor'] or not any(obj.vertex_groups[g.group].name=='weapon_hand.R' and g.weight>.5 for g in v.groups))
+    evaluated.to_mesh_clear()
+floor=min(p.z for p in points)
+if args.view=='face':
+    points=[p for p in points if abs(p.x)<.25 and 1.57<p.z<2.17]
+if args.view=='armor':
+    points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
+if args.view=='grip':
+    center=rig.matrix_world@rig.pose.bones['wrist.R'].head
+    points=[p for p in points if (p-center).length<.17]
+low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
+high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))
+center=(low+high)/2
+size=max(high-low)
+scene_settings(scene)
+material=bpy.data.materials.new('神将预览背景')
+material.use_nodes=True
+material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.045,.05,.055,1)
+material.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.9
+box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
+direction=Vector((.65,2,.5) if args.view=='back' else (.65,-2,.5)).normalized()
+camera('神将自动取景相机',center+direction*size*2,center,65)
+corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
+frame=scene.camera.data.view_frame(scene=scene)
+tan_x=max(abs(p.x/p.z) for p in frame)
+tan_y=max(abs(p.y/p.z) for p in frame)
+rotation=scene.camera.rotation_euler.to_quaternion().inverted()
+local=[rotation@(p-center) for p in corners]
+distance=max(p.z+max(abs(p.x)/(tan_x*.90),abs(p.y)/(tan_y*.90)) for p in local)
+scene.camera.location=center+direction*distance
+bpy.context.view_layer.update()
+assert all(.049<p.x<.951 and .049<p.y<.951 and p.z>0 for p in [world_to_camera_view(scene,scene.camera,p) for p in corners]),'神将预览取景超出画面'
+for name,offset,power,color in [('神将预览主光',(-1.2,-1.5,1.7),105,(1,.88,.71)),('神将预览轮廓光',(1,1.2,1.5),145,(.57,.77,1))]:
+    light(name,center+Vector(offset)*size,power*size*size,color,size)
+    obj=bpy.data.objects[name]
+    obj.rotation_euler=(center-obj.location).to_track_quat('-Z','Y').to_euler()
+scene.cycles.samples=16
+scene.render.resolution_percentage=80
+(ROOT/'preview').mkdir(exist_ok=True)
+scene.render.filepath=str(ROOT/'preview'/f'guardian-{args.format}-{args.view}-{args.pose}-{args.frame}.jpg')
+bpy.ops.render.render(write_still=True)
+print('镇脉神将'+args.view+'静音预览已生成。')

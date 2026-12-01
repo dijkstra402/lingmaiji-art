@@ -9,33 +9,36 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--unity',type=Path,default=Path('/Applications/Unity/Hub/Editor/2022.3.62f3c1/Unity.app/Contents/MacOS/Unity'))
+parser.add_argument('--asset',choices=['emei','guardian'],default='emei')
 args=parser.parse_args()
-source=ROOT/'exports/CHR_M01_EM01'
-if not args.unity.is_file() or not (source/'CHR_M01_EM01.fbx').is_file():
-    parser.error('需要已安装的 Unity 和 tools/export_emei.py 生成的完整 FBX。')
+asset='GOD_ZM' if args.asset=='guardian' else 'CHR_M01_EM01'
+checker='VerifyGuardian' if args.asset=='guardian' else 'VerifyEmei'
+source=ROOT/'exports'/asset
+if not args.unity.is_file() or not (source/(asset+'.fbx')).is_file():
+    parser.error('需要已安装的 Unity 和对应导出脚本生成的完整 FBX。')
 project=ROOT/'exports/UnityPreview'
 (project/'Packages').mkdir(parents=True,exist_ok=True)
 (project/'ProjectSettings').mkdir(exist_ok=True)
 (project/'Assets/Editor').mkdir(parents=True,exist_ok=True)
 (project/'Packages/manifest.json').write_text(json.dumps({'registry':'https://packages.unity.cn','dependencies':{'com.unity.render-pipelines.universal':'14.0.12'}},indent=2)+'\n')
 (project/'ProjectSettings/ProjectVersion.txt').write_text('m_EditorVersion: 2022.3.62f3c1\n')
-target=project/'Assets/LingMaiJi/CHR_M01_EM01'
+target=project/'Assets/LingMaiJi'/asset
 if target.exists():
     shutil.rmtree(target)
 target.mkdir(parents=True)
-for name in ['CHR_M01_EM01.fbx','materials.json']:
+for name in [asset+'.fbx','materials.json']:
     shutil.copy2(source/name,target/name)
 shutil.copytree(source/'textures',target/'textures')
 shutil.copy2(ROOT/'unity/Editor/LingMaiJiImport.cs',project/'Assets/Editor')
-shutil.copy2(ROOT/'tests/unity/VerifyEmei.cs',project/'Assets/Editor')
+shutil.copy2(ROOT/'tests/unity'/(checker+'.cs'),project/'Assets/Editor')
 preview=ROOT/'preview'
 preview.mkdir(exist_ok=True)
-report=preview/'峨嵋Unity检查.json'
+report=preview/('镇脉神将Unity检查.json' if args.asset=='guardian' else '峨嵋Unity检查.json')
 report.unlink(missing_ok=True)
 log=project.parent/'unity-preview.log'
 env=dict(os.environ,LINGMAIJI_PREVIEW_OUT=str(preview))
 print('正在使用本机 Unity 静音检查三级模型、材质和动作。',flush=True)
-subprocess.run([str(args.unity),'-batchmode','-quit','-projectPath',str(project),'-executeMethod','VerifyEmei.Run','-logFile',str(log)],env=env,check=True)
+subprocess.run([str(args.unity),'-batchmode','-quit','-projectPath',str(project),'-executeMethod',checker+'.Run','-logFile',str(log)],env=env,check=True)
 data=json.loads(report.read_text())
 assert data['检查结果']=='通过','Unity 没有完成全部实际检查'
 shutil.copy2(report,ROOT/'docs'/report.name)

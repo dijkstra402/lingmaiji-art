@@ -23,6 +23,8 @@ public static class LingMaiJiImport
         public float roughness;
         public float specular;
         public string alphaMode;
+        public float[] emissionColor;
+        public float emissionStrength;
     }
 
     [Serializable]
@@ -30,22 +32,35 @@ public static class LingMaiJiImport
     {
         public MaterialRecord[] materials;
         public int[] triangles;
+        public string awakeningMesh;
     }
 
     [MenuItem("灵脉纪/导入峨嵋守脉剑修")]
     public static void Import()
     {
-        if (!File.Exists(ModelPath) || !File.Exists(Folder + "/materials.json"))
-            throw new FileNotFoundException("请先把完整 FBX 导出目录复制到 " + Folder);
+        ImportAsset(Folder, "CHR_M01_EM01", "峨嵋守脉剑修");
+    }
+
+    [MenuItem("灵脉纪/导入镇脉神将")]
+    public static void ImportGuardian()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_ZM", "GOD_ZM", "镇脉神将");
+    }
+
+    static void ImportAsset(string folder, string asset, string displayName)
+    {
+        var modelPath = folder + "/" + asset + ".fbx";
+        if (!File.Exists(modelPath) || !File.Exists(folder + "/materials.json"))
+            throw new FileNotFoundException("请先把完整 FBX 导出目录复制到 " + folder);
         var shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null)
             throw new InvalidOperationException("当前工程需要先安装并启用 URP 14。");
-        var catalog = JsonUtility.FromJson<MaterialCatalog>(File.ReadAllText(Folder + "/materials.json"));
+        var catalog = JsonUtility.FromJson<MaterialCatalog>(File.ReadAllText(folder + "/materials.json"));
         if (catalog.materials.Any(r => r.alphaMode != "OPAQUE" && r.alphaMode != "MASK" && r.alphaMode != "BLEND"))
             throw new InvalidDataException("材质包格式不一致，请使用当前导出脚本重新生成完整目录。");
-        Directory.CreateDirectory(Folder + "/材质");
+        Directory.CreateDirectory(folder + "/材质");
         AssetDatabase.Refresh();
-        var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath);
+        var importer = (ModelImporter)AssetImporter.GetAtPath(modelPath);
         importer.animationType = ModelImporterAnimationType.Generic;
         importer.importAnimation = true;
         importer.importNormals = ModelImporterNormals.Import;
@@ -57,7 +72,7 @@ public static class LingMaiJiImport
         foreach (var record in catalog.materials)
         {
             var transparent = record.alphaMode == "BLEND";
-            var path = Folder + "/材质/" + record.name + ".mat";
+            var path = folder + "/材质/" + record.name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
@@ -67,10 +82,10 @@ public static class LingMaiJiImport
             material.shader = shader;
             var color = new Color(record.color[0], record.color[1], record.color[2], record.color[3]);
             material.SetColor("_BaseColor", PlayerSettings.colorSpace == ColorSpace.Linear ? color.gamma : color);
-            material.SetTexture("_BaseMap", record.texture.Length == 0 ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/textures/" + record.texture));
+            material.SetTexture("_BaseMap", record.texture.Length == 0 ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(folder + "/textures/" + record.texture));
             if (record.normalTexture.Length > 0)
             {
-                var normalPath = Folder + "/textures/" + record.normalTexture;
+                var normalPath = folder + "/textures/" + record.normalTexture;
                 var normalImporter = (TextureImporter)AssetImporter.GetAtPath(normalPath);
                 if (normalImporter.textureType != TextureImporterType.NormalMap || normalImporter.sRGBTexture)
                 {
@@ -98,6 +113,19 @@ public static class LingMaiJiImport
             if (record.metallic > 0)
                 material.DisableKeyword("_SPECULAR_SETUP");
             material.SetFloat("_Smoothness", 1 - record.roughness);
+            if (record.emissionStrength > 0)
+            {
+                var emission = new Color(record.emissionColor[0], record.emissionColor[1], record.emissionColor[2]);
+                material.SetColor("_EmissionColor", (PlayerSettings.colorSpace == ColorSpace.Linear ? emission.gamma : emission) * record.emissionStrength);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                material.EnableKeyword("_EMISSION");
+            }
+            if (record.emissionStrength == 0)
+            {
+                material.SetColor("_EmissionColor", Color.black);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                material.DisableKeyword("_EMISSION");
+            }
             material.SetFloat("_Cull", (float)CullMode.Off);
             material.SetFloat("_Surface", transparent ? 1 : 0);
             material.SetFloat("_SrcBlend", transparent ? (float)BlendMode.SrcAlpha : (float)BlendMode.One);
@@ -119,18 +147,20 @@ public static class LingMaiJiImport
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), record.name), material);
         }
         importer.SaveAndReimport();
-        var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
         var renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
+        if (asset == "GOD_ZM")
+            renderers.Single(r => r.name == catalog.awakeningMesh).gameObject.SetActive(false);
         var group = instance.GetComponent<LODGroup>();
         if (group == null)
             group = instance.AddComponent<LODGroup>();
         var heights = new[] { .6f, .25f, .03f };
         group.SetLODs(Enumerable.Range(0, 3).Select(i => new LOD(heights[i], renderers.Where(r => r.name.EndsWith("_LOD" + i)).Cast<Renderer>().ToArray())).ToArray());
         group.RecalculateBounds();
-        PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath);
+        PrefabUtility.SaveAsPrefabAsset(instance, folder + "/" + displayName + ".prefab");
         UnityEngine.Object.DestroyImmediate(instance);
         AssetDatabase.SaveAssets();
-        Debug.Log("峨嵋剑修的 URP 材质、完整动作与三级距离预制体已导入。");
+        Debug.Log(displayName + "的 URP 材质、完整动作与三级距离预制体已导入。");
     }
 }

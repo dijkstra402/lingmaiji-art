@@ -75,11 +75,11 @@ def make_scabbard(c,rig,mats,matrix,bone):
 
 
 def attach_sword(source,c,rig,matrix,bone):
+    graph=bpy.context.evaluated_depsgraph_get()
     for original in source.objects:
-        mesh=original.data.copy()
+        mesh=bpy.data.meshes.new_from_object(original.evaluated_get(graph),preserve_all_data_layers=True,depsgraph=graph)
         mesh.name=original.name+'_持握'
-        for vertex in mesh.vertices:
-            vertex.co=matrix@vertex.co
+        mesh.transform(matrix)
         obj=bpy.data.objects.new(original.name+'_持握',mesh)
         c.objects.link(obj)
         obj.parent=rig

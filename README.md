@@ -147,6 +147,30 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 
 本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级及挥剑、屈肘、侧脸、胸腰衣褶和奔跑腰线等近景，共十三个视角。织物另做近景与法线开关对照，证明图片参与实际着色。另核对行走与奔跑的实际飘带骨骼位移。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
 
+## 镇脉神将
+
+`assets/灵脉纪_镇脉神将.blend` 保存土系守脉盟神灵、独立镇关长戟和觉醒附加外观。复用精修连续成男人体、内衫、袖筒与云履，外层重新制作玄漆胸背甲、腹部札片、八十片裙甲、三叠肩甲、胫甲、兜鍪护翎和赤缨。胸肩根据实际衣面与完整皮肤拟合，盔壳根据头部凸包拟合，腿部截面按骨骼权重筛选，不能混入同高度的手部顶点。
+
+近景保留胸盔如意云纹、甲缘包金、裙甲压线、铆接、四条盔脊、护翎脉纹与七十二束实体赤缨；胫甲具有起伏中脊，月牙刃使用连续曲线轮廓。赤缨、细裙甲包边与袖口缉线在距离模型中使用原生有限平面简化，保留截面，避免常规塌缩产生回读零法线。材质与图片在各距离层级复用。
+
+骨架共 207 根关节，包含二十处腰甲铰链。每片首排札甲以上缘为支点，使用 Blender 原生旋转复制与角度限制，只随同侧腿向体外开启；前后甲片分别响应，保持刚性与腰口连接。三种独立神技演示为破阵、军魂、守关，连同八种基础动作及三种面部表情共十四段。动作演示不包含游戏中的伤害、护盾或服务器规则。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/build_guardian.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_clearance.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_guardian.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_exports.py
+```
+
+增加 `-- --format fbx` 导出或检查 FBX。角色 GLB 位于 `assets/runtime/gods/GOD_ZM.glb`，正常与觉醒各三级场景，共用同一组身体网格、骨架、动作和图片；觉醒只增加神环与镇印网格。独立武器位于 `assets/runtime/weapons/WPN_JI_ZM01.glb`。FBX 和独立贴图按需生成到 `exports/GOD_ZM` 与 `exports/WPN_JI_ZM01`，材质说明包含距离网格、觉醒网格和发光参数。
+
+Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `unity/Editor/LingMaiJiImport.cs` 后使用“灵脉纪/导入镇脉神将”。预制体默认关闭 `GOD_ZM_AWKFX`，启用该对象即可切换觉醒，身体与关节保持共用。`python3 tools/preview_unity.py --asset guardian` 在本机版本中执行静音检查，成功后删除一次性工程与缓存。
+
+`tools/render_guardian.py` 默认读取源文件静音预览；可选 `--format glb` 或 `--format fbx`，`--view` 支持正面 front、背面 back、头盔 face、胸甲 armor、持握 grip、独立长戟 weapon 和觉醒 awakening。使用 `--pose 破阵 --frame 13` 查看动作峰值。直接编辑使用“镇脉神将_编辑”和“镇关长戟_编辑”场景，正常与觉醒共用身体，不能将两者当作两个独立基础角色。
+
+实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校，其余十四位神灵尚需制作。
+
 ## 完整范围
 
 四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。
