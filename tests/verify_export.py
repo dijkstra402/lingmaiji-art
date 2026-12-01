@@ -28,14 +28,16 @@ for row in manifest:
     c=bpy.data.collections[row['标识']]
     meshes=[o for o in c.objects if o.type=='MESH']
     points=[]
+    triangles=0
     for obj in meshes:
         evaluated=obj.evaluated_get(graph)
         mesh=evaluated.to_mesh()
         mesh.calc_loop_triangles()
         used={i for triangle in mesh.loop_triangles if triangle.area>0 for i in triangle.vertices}
+        triangles+=sum(triangle.area>0 for triangle in mesh.loop_triangles)
         points.extend([(obj.matrix_world@mesh.vertices[i].co)[:] for i in used])
         evaluated.to_mesh_clear()
-    reference[c.name]={'网格':{o.name for o in meshes},'尺寸':[[min(p[axis] for p in points),max(p[axis] for p in points)] for axis in range(3)]}
+    reference[c.name]={'网格':{o.name for o in meshes},'三角面':triangles,'尺寸':[[min(p[axis] for p in points),max(p[axis] for p in points)] for axis in range(3)]}
 rows=[row for row in manifest if args.format=='glb' or row['骨骼数']==0]
 paths=[ROOT/'assets/runtime'/(row['标识']+'.glb') if row['骨骼数'] else ROOT/'assets/runtime/environment'/(row['标识']+'.glb') for row in rows] if args.format=='glb' else [ROOT/'exports/environment'/row['标识']/(row['标识']+'.fbx') for row in rows]
 assert all(path.is_file() for path in paths),'首批角色或场景的游戏文件缺失，请先完整导出'
@@ -87,10 +89,11 @@ for row,path in zip(rows,paths):
     dimensions={}
     if row['骨骼数']==0:
         assert {o.name for o in meshes}==reference[row['标识']]['网格'],'场景模块混入其他资产或遗漏部件'
+        assert triangles==reference[row['标识']]['三角面'],row['名称']+'实际回读面数与源文件不一致'
         bounds=[[min(p[axis] for p in points),max(p[axis] for p in points)] for axis in range(3)]
         error=max(abs(bounds[axis][end]-reference[row['标识']]['尺寸'][axis][end]) for axis in range(3) for end in range(2))
         assert error<.0001,row['名称']+'回读尺寸与源文件不一致：'+str(error)
-        dimensions={'尺寸最大误差米':round(error,8)}
+        dimensions={'尺寸最大误差米':round(error,8),'源三角面':reference[row['标识']]['三角面']}
     if args.format=='fbx':
         assert triangles==sum(spec['triangles']),'FBX 实际三角面与说明不一致'
         unpacked=path.with_suffix('.fbm')

@@ -17,7 +17,7 @@
 
 首批默认导出三十项 GLB：四位旧人物保存在 `assets/runtime`，包含骨骼、蒙皮、三个检查动作及内嵌贴图；二十六项独立场景模块保存在 `assets/runtime/environment`，不包含骨骼或动作。导出会应用场景修改器并清理无效面，不修改可编辑源文件。
 
-只生成场景可用 `tools/export_batch.py -- --category environment`。Unity 需要 FBX 时，增加 `--format fbx`，场景输出到忽略提交的 `exports/environment/模型标识`，包含内嵌图片、独立贴图和材质说明。首批角色 FBX 当前保留绑定姿势与蒙皮，动作保存在 Blender 和 GLB 中。
+只生成场景可用 `tools/export_batch.py -- --category environment`。增加 `--assets SM_RockLarge SM_Cave` 只更新指定资产，其他文件保留原字节；与类别冲突时在读取源文件前报错。Unity 需要 FBX 时，增加 `--format fbx`，场景输出到忽略提交的 `exports/environment/模型标识`，包含内嵌图片、独立贴图和材质说明。首批角色 FBX 当前保留绑定姿势与蒙皮，动作保存在 Blender 和 GLB 中。
 
 运行 `tests/verify_export.py` 实际回读全部 GLB；增加 `-- --format fbx` 回读二十六项场景 FBX。检查独立部件、源文件尺寸、UV、材质、法线与三角面。运行 `tools/render_environment.py -- --asset SM_Roof` 从实际 GLB 静音预览，增加 `--format fbx` 改看 FBX；缺文件时先明确报错，重新导出后可恢复。
 
@@ -32,6 +32,22 @@
 ```
 
 板瓦、筒瓦、滴水和瓦当检查闭合拓扑、正向体积与完整表面自交，另检查小比例边界和可导出材质。搭接区域使用相同采样和固定对角线，不能随意改回独立非平面四边形，以免薄层穿插。源文件与游戏文件的最新检查见 `docs/青云建筑检查.json`。当前屋顶、山门、亭子、石灯分别约 17.0、8.9、21.1、3.9 万三角面，仍需距离层级及游戏场景性能调校；木构、柱础与整院搭建也继续保留待打磨状态。
+
+## 青云山石
+
+大、中、小岩石，以及崖壁、河岸、洞口共使用二十六块独立岩体。原生凸包确定主要断面，体素重构提供均匀雕刻网格，再整理风化层和岩层起伏。网格使用局部原点，组合中的倾斜岩石仍按最低点对齐基准高度，便于继续调整摆放与雕刻。
+
+各模块内部共享一套烘焙底色和切线法线。大岩石、崖壁、河岸、洞口底色为 2048 像素，中、小岩石底色为 1024 像素，法线均为 1024 像素。原始材质“青云山石_离线塑形材质”保留在源文件中供重烘焙；游戏材质直接使用图片，不依赖程序化凹凸或逐面苔藓材质切换。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_rocks.py
+python3 tests/verify_export_selection.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_environment.py -- --asset SM_Cave --view front
+```
+
+回归检查完整岩体的闭合、自交、尺寸、UV 重叠、已占用像素及法线方向；会实际制造 UV 重叠再恢复。洞口另外检查人物通行净空。源文件检查见 `docs/青云山石检查.json`，GLB 与 FBX 回读还比较源文件的有效三角面数量。预览支持 `--normal-off` 关闭图片法线，用于区分着色问题和几何问题。
+
+继续手工编辑可直接选择这些独立网格；运行 `build_library.py` 会重建源文件，因此手工调整应先保存或回写制作参数。当前山石保留近景雕刻细节，运行时距离层级、碰撞代理与完整地形拼接仍需继续制作。
 
 ## 四体型连续人体
 

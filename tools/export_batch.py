@@ -1,5 +1,6 @@
 """导出角色与场景，保留骨骼、权重和标准材质。"""
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -12,7 +13,13 @@ ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
 parser.add_argument('--category',choices=['all','characters','environment'],default='all',help='只生成本批需要的角色或场景文件')
+catalog=json.loads((ROOT/'catalogs/batch01.json').read_text())['资产']
+parser.add_argument('--assets',nargs='+',choices=[row['标识'] for row in catalog],help='仅更新指定资产，保留其他导出文件')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+if args.assets and args.category!='all':
+    conflicts=[row['标识'] for row in catalog if row['标识'] in args.assets and bool(row['骨骼数'])!=(args.category=='characters')]
+    if conflicts:
+        parser.error('指定资产与导出类别不一致：'+','.join(conflicts))
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_首批资产.blend'))
 scene=bpy.data.scenes['青云庭院']
 bpy.context.window.scene=scene
@@ -22,6 +29,8 @@ scene.frame_set(1)
 out=ROOT/('assets/runtime' if args.format=='glb' else 'exports')
 out.mkdir(exist_ok=True)
 for c in root.children:
+    if args.assets and c.name not in args.assets:
+        continue
     rigs=[obj for obj in c.objects if obj.type=='ARMATURE']
     if args.category=='characters' and not rigs or args.category=='environment' and rigs:
         continue

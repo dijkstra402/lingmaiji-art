@@ -4,34 +4,11 @@ import random
 
 from geometry import Surface, box, collection, ellipsoid, tube, vertical_profile
 from architecture import make_architecture_materials, roof
+from natural_rocks import bake_rocks,make_rock_material,stone
 
 
 def beam(name,a,b,width,mats,c,material='wood'):
     return tube(name,[a,b],[width,width],mats[material],c,segments=12)
-
-
-def stone(name,c,mats,size=(1.4,1.0,1.1),center=(0,0,0),seed=1):
-    rng=random.Random(seed)
-    surface=Surface()
-    n,m=18,10
-    phases=[rng.uniform(0,math.tau) for _ in range(4)]
-    for j in range(m+1):
-        phi=.01+(math.pi-.02)*j/m
-        for i in range(n):
-            a=math.tau*i/n
-            noise=1+.13*math.sin(a*3+phases[0])*math.sin(phi*2+phases[1])+.07*math.cos(a*7+phi*5+phases[2])
-            x=size[0]*.5*math.sin(phi)*math.cos(a)*noise
-            y=size[1]*.5*math.sin(phi)*math.sin(a)*noise
-            z=max(0,size[2]*(.48-.52*math.cos(phi))*noise)
-            surface.vertex((x+center[0],y+center[1],z+center[2]),{},(i/n,j/m))
-    surface.faces=[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(m) for i in range(n)]
-    surface.faces += [tuple(reversed(range(n))),tuple(m*n+i for i in range(n))]
-    obj=surface.build(name,c,mats['stone'])
-    obj.data.materials.append(mats['moss'])
-    for polygon in obj.data.polygons:
-        if polygon.center.z>center[2]+size[2]*.65 and polygon.normal.z>.25:
-            polygon.material_index=1
-    return obj
 
 
 def pillar(c,mats,x,y,z=0,height=2.8):
@@ -104,6 +81,7 @@ def broad_tree(c,mats):
 
 def build_environment(parent,mats):
     make_architecture_materials(mats)
+    make_rock_material(mats)
     entries={}
     def asset(key,label):
         c=collection(key,parent)
@@ -157,15 +135,37 @@ def build_environment(parent,mats):
         c=asset(key,label)
         stone(label,c,mats,size,seed=seed)
     c=asset('SM_Cliff','崖壁')
-    for j in range(5):
-        stone('崖壁岩层',c,mats,(1.4,1,2.6+(j%2)*.5),(j*.72-1.44,0,0),10+j)
+    for j,(size,center,rotation) in enumerate([
+        ((2.0,1.7,3.1),(-1.3,.35,0),(0,-.10,.05)),
+        ((2.4,1.8,3.6),(.3,.45,0),(0,.04,-.08)),
+        ((2.7,1.4,1.2),(-1.0,-.55,0),(0,-.03,-.18)),
+        ((1.8,1.8,2.8),(1.7,.25,0),(0,.12,-.12)),
+        ((2.5,1.8,1.25),(.1,.4,2.6),(0,-.08,.16))]):
+        stone('崖壁岩层',c,mats,size,center,10+j,rotation)
     c=asset('SM_Bank','河岸')
-    for j in range(7):
-        stone('岸边叠石',c,mats,(.75,.65,.35),(j*.48-1.44,.1*math.sin(j),-.06),30+j)
+    for j,(size,center,rotation) in enumerate([
+        ((.9,.8,.38),(-1.55,.08,-.06),(0,-.04,.18)),
+        ((.62,.65,.30),(-1.05,-.12,-.06),(0,.05,-.35)),
+        ((.86,.78,.48),(-.55,.13,-.06),(0,-.06,.42)),
+        ((.72,.82,.33),(-.05,-.10,-.06),(0,.04,-.18)),
+        ((.93,.73,.42),(.48,.12,-.06),(0,-.03,-.48)),
+        ((.67,.65,.29),(.98,-.07,-.06),(0,.05,.30)),
+        ((.90,.81,.39),(1.50,.10,-.06),(0,-.04,-.16))]):
+        stone('岸边叠石',c,mats,size,center,30+j,rotation)
     c=asset('SM_Cave','洞口')
-    for j in range(11):
-        a=math.pi*j/10
-        stone('洞口拱石',c,mats,(.78,.85,.75),(1.3*math.cos(a),0,1.35*math.sin(a)),50+j)
+    for j,(size,center,rotation) in enumerate([
+        ((1.9,1.8,3.0),(-2.3,.5,0),(0,-.10,-.12)),
+        ((1.8,1.7,2.9),(2.3,.5,0),(0,.10,.14)),
+        ((1.15,1.2,1.65),(-1.65,0,0),(0,-.04,.24)),
+        ((1.2,1.15,1.7),(1.65,.05,0),(0,.04,-.28)),
+        ((1.5,1.5,1.8),(-1.9,-.1,1.2),(0,-.13,-.19)),
+        ((1.65,1.4,1.85),(1.9,-.05,1.25),(0,.13,.14)),
+        ((4.4,1.75,1.25),(0,.45,2.55),(.06,-.03,.07)),
+        ((2.1,1.5,1.4),(-1.4,.65,2.3),(0,-.10,-.12)),
+        ((2.2,1.4,1.5),(1.3,.7,2.25),(0,.09,.20)),
+        ((1.8,1.3,.68),(-2.8,-.5,0),(0,-.13,.30)),
+        ((1.7,1.25,.70),(2.8,-.4,0),(0,.12,-.25))]):
+        stone('洞口拱石',c,mats,size,center,50+j,rotation)
     for key,label,seed,num,height in [('SM_BambooA','竹丛甲',5,5,3.3),('SM_BambooB','竹丛乙',11,3,2.7)]:
         c=asset(key,label)
         bamboo(c,mats,seed,num,height)
@@ -242,4 +242,5 @@ def build_environment(parent,mats):
         surface.vertex(co,{},(co[0],co[2]))
     surface.faces=[tuple(range(7))]
     surface.build('指路箭纹',c,mats['ivory'],smooth=False)
+    bake_rocks(entries,mats)
     return entries
