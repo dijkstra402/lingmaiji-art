@@ -13,20 +13,24 @@ from build_library import camera,light,scene_settings
 from geometry import box
 from guardian_playback import play_action
 from runtime_emei import disconnect_fbx_bones
+from god_assets import GODS
 
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
-parser.add_argument('--asset',choices=['guardian','earthgod'],default='guardian')
+parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 parser.add_argument('--view',choices=['front','back','face','portrait','profile','armor','grip','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁'],default='站立')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 earth=args.asset=='earthgod'
-title='行脚土地' if earth else '镇脉神将'
-asset='GOD_TD' if earth else 'GOD_ZM'
-prefix='earthgod' if earth else 'guardian'
-weapon='WPN_ST_TD01' if earth else 'WPN_JI_ZM01'
+god=GODS[args.asset]
+title=god['title']
+asset=god['id']
+prefix=args.asset
+if args.view=='weapon' and god['weapon'] is None:
+    parser.error('祝融使用双掌施法，没有独立武器。')
+weapon=god['weapon'][0] if god['weapon'] else None
 path=ROOT/'assets'/('灵脉纪_'+title+'.blend') if args.format=='source' else ROOT/'assets/runtime/gods'/(asset+'.glb') if args.format=='glb' else ROOT/'exports'/asset/(asset+'.fbx')
 if args.view=='weapon' and args.format!='source':
     path=ROOT/'assets/runtime/weapons'/(weapon+'.glb') if args.format=='glb' else ROOT/'exports'/weapon/(weapon+'.fbx')
@@ -34,7 +38,7 @@ if not path.is_file():
     parser.error('缺少神将模型，请先制作源文件或导出对应游戏格式。')
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(path))
-    bpy.context.window.scene=bpy.data.scenes[(('山枣木杖' if earth else '镇关长戟')+'_编辑') if args.view=='weapon' else title+'_编辑']
+    bpy.context.window.scene=bpy.data.scenes[(god['weapon'][1] if args.view=='weapon' else title)+'_编辑']
     for obj in bpy.data.collections[asset+'_AWK'].objects:
         obj.hide_render=args.view!='awakening'
         if args.view!='weapon':
@@ -59,7 +63,7 @@ if args.format=='fbx':
         obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name==asset+'_AWKFX' and args.view!='awakening')
 scene=bpy.context.scene
 if args.skin_normal=='off':
-    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色'])
+    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色','祝融_祭火肤色','祝融_皮肤'])
     material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')

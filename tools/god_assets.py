@@ -1,0 +1,10 @@
+"""已制作神灵的导出、动作与预览名称。"""
+
+GODS={
+    'guardian':{'id':'GOD_ZM','title':'镇脉神将','skin':'镇脉','weapon':('WPN_JI_ZM01','镇关长戟'),
+                'skills':['破阵','军魂','守关'],'attack':'挥剑'},
+    'earthgod':{'id':'GOD_TD','title':'行脚土地','skin':'行脚','weapon':('WPN_ST_TD01','山枣木杖'),
+                'skills':['缩地','招财','土遁'],'attack':'挥杖'},
+    'zhurong':{'id':'GOD_ZR','title':'祝融','skin':'祝融','weapon':None,
+               'skills':['炎爆','火环','焚天'],'attack':'施法'},
+}

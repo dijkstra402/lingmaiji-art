@@ -185,7 +185,7 @@ Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `un
 
 眨眼按实测眼球弧面制作，内外眼角渐停，眉弓位移在头骨局部空间检查。人体和睫缘的“合睑贴合”相对形态键让上睑沿角膜外壳落下，源文件保留可编辑笼形。导出时分别细分中立与矫正形状，再在三级成品网格上恢复稀疏位移和动作。眼窝返折处保留连续的睑缘拓扑。Blender 回读 FBX 时会自动连接重合端点，预览与检查脚本解除该锁定以回放原有睑骨位置曲线。Unity 本地预览读取头脸检查报告，逐骨核对闭眼峰值转角和位移。重制头脸后先运行头脸检查和 FBX 导出，再运行 Unity 预览。
 
-实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校，其余十四位神灵尚需制作。
+实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校；完整神灵进度见后续章节与 `docs/进度.md`。
 
 ## 行脚土地
 
@@ -199,9 +199,25 @@ Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `un
 python3 tools/preview_unity.py --asset earthgod
 ```
 
-共用口唇检查使用 `tests/verify_lips.py -- --asset emei|guardian|earthgod --format source|glb|fbx`，覆盖真实四影响、三级导出、下颌张口、表情过渡、嘴角抬升和复位。峨嵋游戏近景可用 `tools/render_runtime.py -- --view face --pose 微笑 --frame 13` 本地静音生成。
+共用口唇检查使用 `tests/verify_lips.py -- --asset emei|guardian|earthgod|zhurong --format source|glb|fbx`，覆盖真实四影响、三级导出、下颌张口、表情过渡、嘴角抬升和复位。峨嵋游戏近景可用 `tools/render_runtime.py -- --view face --pose 微笑 --frame 13` 本地静音生成。
 
 独立检验入口为 `tests/verify_earthgod_face.py`、`verify_earthgod_costume.py`、`verify_earthgod_props.py`、`verify_earthgod_assembly.py` 与 `verify_earthgod_cap.py`。实际游戏文件的近景可通过 `tools/render_guardian.py -- --asset earthgod --format glb --view portrait` 生成。Unity 使用“灵脉纪/导入行脚土地”菜单，所需完整 FBX 包按需生成到 `exports/GOD_TD`。头脸已收薄唇体并修复唇内返折，旅衣与布帽按实际毫米尺度校准纤维。实际地图里的整体风格与同屏性能仍需联调。
+
+## 祝融
+
+`assets/灵脉纪_祝融.blend` 保存火系输出神的身体、火祭衣冠与“焚天真身”三重焰翼，觉醒保留十八片分层焰羽和金焰火芯。按主线 C3 神迹的五方神选择制作。露臂斜帛、朱黑分片祭衣、赤铜护臂、七焰冠、额心丹焰与丹髓项珠均为独立可编辑部件；胸前火脉按静止坐标绘制并烘入游戏皮肤底色。火冠保留鎏钉与细脉，布料使用约0.38／0.42毫米的经纬纹距。
+
+在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_zhurong.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
+python3 tools/preview_unity.py --asset zhurong
+```
+
+正式游戏文件为 `assets/runtime/gods/GOD_ZR.glb`。本机预览用 `tools/render_guardian.py -- --asset zhurong --format glb --view face`，施法可加 `--pose 焚天 --frame 13`。FBX按需生成至 `exports/GOD_ZR`，Unity菜单为“灵脉纪/导入祝融”；预制体默认关闭 `GOD_ZR_AWKFX`。此角色仍待整体造型、场景配色及同屏表现的最终美术验收，不能把骨骼与导出检查当作商业美术终稿。
 
 ## 仙府青瓷盖碗
 

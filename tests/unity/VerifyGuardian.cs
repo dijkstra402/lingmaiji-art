@@ -12,12 +12,14 @@ public static class VerifyGuardian
 {
     public static void Run()
     {
-        var earth = Environment.GetEnvironmentVariable("LINGMAIJI_ASSET") == "GOD_TD";
-        var asset = earth ? "GOD_TD" : "GOD_ZM";
-        var title = earth ? "行脚土地" : "镇脉神将";
+        var asset = Environment.GetEnvironmentVariable("LINGMAIJI_ASSET") ?? "GOD_ZM";
+        var earth = asset == "GOD_TD";
+        var fire = asset == "GOD_ZR";
+        var title = earth ? "行脚土地" : fire ? "祝融" : "镇脉神将";
+        var prefix = earth ? "earthgod" : fire ? "zhurong" : "guardian";
         var folder = "Assets/LingMaiJi/" + asset;
-        var skills = earth ? new[] { "缩地", "招财", "土遁" } : new[] { "破阵", "军魂", "守关" };
-        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : LingMaiJiImport.ImportGuardian;
+        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : new[] { "破阵", "军魂", "守关" };
+        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : LingMaiJiImport.ImportGuardian;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         ShaderUtil.allowAsyncCompilation = false;
         AudioListener.volume = 0;
@@ -49,9 +51,11 @@ public static class VerifyGuardian
         import();
         var importer = (ModelImporter)AssetImporter.GetAtPath(folder + "/" + asset + ".fbx");
         importer.importNormals = ModelImporterNormals.Calculate;
+        importer.importBlendShapeNormals = ModelImporterNormals.Calculate;
         importer.SaveAndReimport();
         import();
         Assert.AreEqual(ModelImporterNormals.Import, importer.importNormals, "重复导入没有恢复源法线");
+        Assert.AreEqual(ModelImporterNormals.None, importer.importBlendShapeNormals, "重复导入没有清除形态法线重算");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/" + title + ".prefab"));
         var all = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -117,8 +121,23 @@ public static class VerifyGuardian
                 UnityEngine.Object.DestroyImmediate(baked);
             }
         }
-        if (!earth)
+        if (asset == "GOD_ZM")
             Assert.IsTrue(hingeMovement > 5, "腰甲铰链约束没有烘焙到实际动作");
+        if (fire)
+        {
+            var palms = instance.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("fx_palm.")).ToArray();
+            Assert.AreEqual(2, palms.Length, "祝融缺少两处真实掌心施法挂点");
+            foreach (var palm in palms)
+                Assert.AreEqual("wrist." + palm.name.Last(), palm.parent.name, "掌心挂点未随腕骨绑定");
+            foreach (var label in skills)
+            {
+                var clip = clips.Single(c => c.name.Contains(label));
+                clip.SampleAnimation(instance, 0);
+                var start = palms.Select(p => p.position).ToArray();
+                clip.SampleAnimation(instance, clip.length * .5f);
+                Assert.IsTrue(palms.Select((p, i) => Vector3.Distance(p.position, start[i])).Min() > .03f, "实际神技没有驱动掌心挂点：" + label);
+            }
+        }
         var eyelids = levels[0].bones.Where(b => b.name.StartsWith("orbicularis03.") || b.name.StartsWith("orbicularis04.")).ToArray();
         Assert.AreEqual(4, eyelids.Length, "上下眼睑应各有两处实际关节");
         var blink = clips.Single(c => c.name.Contains("眨眼"));
@@ -131,6 +150,9 @@ public static class VerifyGuardian
         {
             var mesh = level.sharedMesh;
             var key = Enumerable.Range(0, mesh.blendShapeCount).Single(i => mesh.GetBlendShapeName(i).EndsWith("合睑贴合", StringComparison.Ordinal));
+            var morphNormals = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(key, 0, new Vector3[mesh.vertexCount], morphNormals, new Vector3[mesh.vertexCount]);
+            Assert.IsTrue(morphNormals.All(n => n.sqrMagnitude < .00000001f), "闭眼矫正不应覆盖未变形部位的源法线");
             foreach (var clip in clips)
             {
                 foreach (var t in new[] { 0f, .5f, 1f })
@@ -176,7 +198,7 @@ public static class VerifyGuardian
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
         var emissionDifference = 0f;
         var skinDifference = 0f;
-        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : "镇脉_皮肤") + ".mat");
+        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < 13; view++)
         {
@@ -223,7 +245,7 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
-            File.WriteAllBytes(Path.Combine(output, (earth ? "earthgod" : "guardian") + "-unity-" + view + ".jpg"), image.EncodeToJPG(90));
+            File.WriteAllBytes(Path.Combine(output, prefix + "-unity-" + view + ".jpg"), image.EncodeToJPG(90));
             Debug.Log("静音镜头 " + view + " 的模型颜色覆盖像素 " + pixels.Count(c => Mathf.Abs(c.r - .10f) + Mathf.Abs(c.g - .14f) + Mathf.Abs(c.b - .16f) > .12f));
             Assert.IsTrue(pixels.Count(c => Mathf.Abs(c.r - .10f) + Mathf.Abs(c.g - .14f) + Mathf.Abs(c.b - .16f) > .12f) > pixels.Length * .03f, "预览没有显示实际模型，镜头 " + view);
             Assert.IsTrue(pixels.Count(c => c.r > .8f && c.b > .8f && c.g < .1f) < pixels.Length * .01f, "预览存在材质错误粉色");
@@ -259,18 +281,19 @@ public static class VerifyGuardian
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
         var cultureInfo = System.Globalization.CultureInfo.InvariantCulture;
-        var hingeLabel = earth ? "基础腰甲关节" : "腰甲铰链";
+        var hingeLabel = asset == "GOD_ZM" ? "腰甲铰链" : "基础腰甲关节";
         var report = "{\n" +
             "  \"Unity版本\": \"" + Application.unityVersion + "\",\n" +
             "  \"独立动作\": 14,\n" +
             "  \"" + hingeLabel + "\": 20,\n" +
             "  \"预览视角\": 13,\n" +
+            "  \"形态法线\": \"沿用骨骼变形后的源法线\",\n" +
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
             "  \"静音\": true,\n" +
             "  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, title + "Unity检查.json"), report);
-        Debug.Log("镇脉神将本地 Unity 普通与觉醒、三级距离、实际骨骼动作和静音预览检查通过。");
+        Debug.Log(title + "本地 Unity 普通与觉醒、三级距离、实际骨骼动作和静音预览检查通过。");
     }
 }

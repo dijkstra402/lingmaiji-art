@@ -7,13 +7,15 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from god_assets import GODS
+
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--unity',type=Path,default=Path('/Applications/Unity/Hub/Editor/2022.3.62f3c1/Unity.app/Contents/MacOS/Unity'))
-parser.add_argument('--asset',choices=['emei','guardian','earthgod'],default='emei')
+parser.add_argument('--asset',choices=['emei',*GODS],default='emei')
 args=parser.parse_args()
-asset={'emei':'CHR_M01_EM01','guardian':'GOD_ZM','earthgod':'GOD_TD'}[args.asset]
-title={'emei':'峨嵋','guardian':'镇脉神将','earthgod':'行脚土地'}[args.asset]
+asset='CHR_M01_EM01' if args.asset=='emei' else GODS[args.asset]['id']
+title='峨嵋' if args.asset=='emei' else GODS[args.asset]['title']
 checker='VerifyEmei' if args.asset=='emei' else 'VerifyGuardian'
 source=ROOT/'exports'/asset
 if not args.unity.is_file() or not (source/(asset+'.fbx')).is_file():

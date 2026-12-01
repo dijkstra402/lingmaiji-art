@@ -15,17 +15,19 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from runtime_emei import disconnect_fbx_bones
 from guardian_playback import lod_meshes,play_action
+from god_assets import GODS
 
 parser=argparse.ArgumentParser(description='神将实际游戏文件回读')
-parser.add_argument('--asset',choices=['guardian','earthgod'],default='guardian')
+parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 earth=args.asset=='earthgod'
-asset_id='GOD_TD' if earth else 'GOD_ZM'
-title='行脚土地' if earth else '镇脉神将'
-weapon_id='WPN_ST_TD01' if earth else 'WPN_JI_ZM01'
+god=GODS[args.asset]
+asset_id=god['id']
+title=god['title']
+weapon_id=god['weapon'][0] if god['weapon'] else None
 catalog=json.loads((ROOT/'catalogs'/(args.asset+'.json')).read_text())
-labels=['缩地','招财','土遁'] if earth else ['破阵','军魂','守关']
+labels=god['skills']
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_'+title+'.blend')))
 bpy.context.window.scene=bpy.data.scenes[title+'_编辑']
 source_rig=bpy.data.objects[asset_id+'_Rig']
@@ -49,9 +51,11 @@ for obj in bpy.data.objects:
     if obj.type=='MESH':
         obj.hide_viewport=True
 probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R']
+if args.asset=='zhurong':
+    probe_bones.extend(['fx_palm.L','fx_palm.R'])
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
-for label in ['行走','奔跑','挥杖' if earth else '挥剑','关节检查',labels[2],'眨眼']:
+for label in ['行走','奔跑',god['attack'],'关节检查',labels[2],'眨眼']:
     action=bpy.data.actions[source_rig.name+'_'+label]
     source_rig.animation_data.action=action
     source_rig.animation_data.action_slot=action.slots[0]
@@ -74,7 +78,7 @@ def surface_crossings(rest,faces,samples):
 
 
 reports=[]
-for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]:
+for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',False)] if weapon_id else []):
     path=ROOT/'assets/runtime'/folder/(asset+'.glb') if args.format=='glb' else ROOT/'exports'/asset/(asset+'.fbx')
     assert path.is_file(),'缺少游戏文件：'+asset
     if args.format=='glb':
@@ -110,7 +114,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
         if skinned:
             brow=next(m for m in data['materials'] if m['name']==('行脚_霜眉银须' if earth else 'eyebrow'))
             assert brow.get('alphaMode')=='MASK' and 'baseColorTexture' in brow['pbrMetallicRoughness'],'游戏眉须图集丢失裁切'
-            skin=next(m for m in data['materials'] if m['name']==('行脚_皮肤' if earth else '镇脉_皮肤'))
+            skin=next(m for m in data['materials'] if m['name']==(god['skin']+'_皮肤'))
             assert 'normalTexture' in skin and abs(skin['normalTexture'].get('scale',1)-1)<.0001,'神将肌理法线没有保留到 GLB'
             assert len(data['skins'])==1 and len(data['skins'][0]['joints'])==catalog['骨骼数'],'正常与觉醒没有共用完整骨架'
             assert len(data['scenes'])==6 and data['scene']==0,'正常与觉醒的三级场景不完整'
@@ -136,7 +140,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
         if skinned:
             brow=next(m for m in spec['materials'] if m['name']==('行脚_霜眉银须' if earth else 'eyebrow'))
             assert brow['texture'] and brow['alphaMode']=='MASK','眉须未写入 FBX 裁切材质说明'
-            skin=next(m for m in spec['materials'] if m['name']==('行脚_皮肤' if earth else '镇脉_皮肤'))
+            skin=next(m for m in spec['materials'] if m['name']==(god['skin']+'_皮肤'))
             assert skin['normalTexture'] and abs(skin['normalScale']-1)<.0001,'神将肌理法线没有保留到 FBX 材质说明'
         for record in spec['materials']:
             for key in ['texture','normalTexture']:
@@ -163,7 +167,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
     groom=bpy.data.materials['行脚_霜眉银须' if earth else 'eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
     assert tuple(groom.size)==(512,512),'眉须回读未使用合并图集'
-    skin=bpy.data.materials[('行脚_皮肤' if earth else '镇脉_皮肤')].node_tree.nodes.get('Principled BSDF')
+    skin=bpy.data.materials[(god['skin']+'_皮肤')].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'
     rigs=[o for o in bpy.data.objects if o.type=='ARMATURE']
@@ -187,7 +191,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
     assert triangles==expected_counts,'实际距离模型与交付清单不一致'
     assert triangles[0]>triangles[1]>triangles[2],'距离层级没有实际减少几何'
     shoulder_error=0
-    for label in ['行走','奔跑','挥杖' if earth else '挥剑','关节检查',labels[2],'眨眼']:
+    for label in ['行走','奔跑',god['attack'],'关节检查',labels[2],'眨眼']:
         action=play_action(rig,levels,label,args.format)
         for frame in [1,7,13,19,25]:
             scene.frame_set(frame)
@@ -238,7 +242,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
             if label=='眨眼':
                 rest=samples[0]
                 region=(abs(abs(rest[:,0])-.033)<.026)&(rest[:,1]<-.117)&(rest[:,2]>1.674)&(rest[:,2]<1.731)
-                face_material=list(obj.data.materials).index(bpy.data.materials[('行脚_皮肤' if earth else '镇脉_皮肤')])
+                face_material=list(obj.data.materials).index(bpy.data.materials[(god['skin']+'_皮肤')])
                 faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
                 assert len(faces)>1000,'实际导出缺少完整眼眶'
                 counts=surface_crossings(rest,faces,samples)
@@ -247,7 +251,7 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
             if label in ['微笑','凝神','关节检查','眨眼']:
                 rest=samples[0]
                 region=(abs(rest[:,0])<.044)&(rest[:,1]<-.126)&(rest[:,2]>1.596)&(rest[:,2]<1.644)
-                face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤' if earth else '镇脉_皮肤'])
+                face_material=list(obj.data.materials).index(bpy.data.materials[god['skin']+'_皮肤'])
                 faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
                 assert len(faces)>80,'实际距离模型缺少完整口唇'
                 counts=surface_crossings(rest,faces,samples)
@@ -265,4 +269,4 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
     evaluated.to_mesh_clear()
     reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'结果':'通过'})
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
-print(title+'与独立武器的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')
+print(title+('与独立武器' if god['weapon'] else '')+'的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

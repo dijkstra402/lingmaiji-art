@@ -10,15 +10,15 @@ import bpy
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from runtime_emei import prepare_runtime,triangulate_mesh,write_fbx_materials
+from god_assets import GODS
 
 parser=argparse.ArgumentParser(description='导出镇脉神将与镇关长戟')
-parser.add_argument('--asset',choices=['guardian','earthgod'],default='guardian')
+parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-title='行脚土地' if args.asset=='earthgod' else '镇脉神将'
-asset='GOD_TD' if args.asset=='earthgod' else 'GOD_ZM'
-weapon_id='WPN_ST_TD01' if args.asset=='earthgod' else 'WPN_JI_ZM01'
-weapon_title='山枣木杖' if args.asset=='earthgod' else '镇关长戟'
+god=GODS[args.asset]
+title=god['title']
+asset=god['id']
 catalog_path=ROOT/'catalogs'/(args.asset+'.json')
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_'+title+'.blend')))
 bpy.context.window.scene=bpy.data.scenes[title+'_编辑']
@@ -28,8 +28,8 @@ levels=prepare_runtime(c,rig)
 # 带形态动画的网格在 Blender 回读时按数据块命名，层级名称应与场景节点一致。
 for level in levels:
     level.data.name=level.name
-bpy.data.images['剑修_皮肤底色'].name=('行脚_皮肤底色' if args.asset=='earthgod' else '镇脉_皮肤底色')
-bpy.data.materials['剑修_皮肤'].name=('行脚_皮肤' if args.asset=='earthgod' else '镇脉_皮肤')
+bpy.data.images['剑修_皮肤底色'].name=god['skin']+'_皮肤底色'
+bpy.data.materials['剑修_皮肤'].name=god['skin']+'_皮肤'
 awakening=bpy.data.collections[asset+'_AWK']
 for obj in awakening.objects:
     obj.hide_set(False)
@@ -111,6 +111,10 @@ if args.format=='fbx':
                             add_leaf_bones=False,bake_anim=True,bake_anim_use_all_bones=True,bake_anim_use_nla_strips=True,
                             bake_anim_use_all_actions=False,bake_anim_simplify_factor=0,axis_forward='-Z',axis_up='Y',
                             apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',use_mesh_modifiers=True,path_mode='COPY',embed_textures=True)
+if god['weapon'] is None:
+    print(title+'正常与觉醒、三级距离网格及十四种动作的'+args.format+'导出完成。')
+    sys.exit(0)
+weapon_id,weapon_title=god['weapon']
 bpy.ops.object.select_all(action='DESELECT')
 bpy.context.window.scene=bpy.data.scenes[weapon_title+'_编辑']
 weapon=bpy.data.collections[weapon_id]

@@ -53,6 +53,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/GOD_TD", "GOD_TD", "行脚土地");
     }
 
+    [MenuItem("灵脉纪/导入祝融")]
+    public static void ImportZhurong()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_ZR", "GOD_ZR", "祝融");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";
@@ -71,6 +77,7 @@ public static class LingMaiJiImport
         importer.importAnimation = true;
         importer.importBlendShapes = true;
         importer.importNormals = ModelImporterNormals.Import;
+        importer.importBlendShapeNormals = ModelImporterNormals.None;
         importer.animationCompression = ModelImporterAnimationCompression.Off;
         importer.optimizeGameObjects = false;
         importer.globalScale = 1;

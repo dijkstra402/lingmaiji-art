@@ -16,12 +16,13 @@ from guardian_playback import lod_meshes,play_action
 from runtime_emei import apply_surface_modifiers,disconnect_fbx_bones,restore_blink
 
 parser=argparse.ArgumentParser(description='检查人物口唇的实际变形')
-parser.add_argument('--asset',choices=['emei','guardian','earthgod'],required=True)
+parser.add_argument('--asset',choices=['emei','guardian','earthgod','zhurong'],required=True)
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
 title,asset,skin={'emei':('峨嵋剑修','CHR_M01_EM01','剑修_皮肤'),
                   'guardian':('镇脉神将','GOD_ZM','镇脉_皮肤'),
-                  'earthgod':('行脚土地','GOD_TD','行脚_皮肤')}[args.asset]
+                  'earthgod':('行脚土地','GOD_TD','行脚_皮肤'),
+                  'zhurong':('祝融','GOD_ZR','祝融_皮肤')}[args.asset]
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_'+title+'.blend')))
     bpy.context.window.scene=bpy.data.scenes[title+'_编辑']
