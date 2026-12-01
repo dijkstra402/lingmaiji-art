@@ -13,6 +13,8 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--lod',type=int,choices=[0,1,2],default=0)
 parser.add_argument('--view',choices=['front','face'],default='front')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
+parser.add_argument('--pose',choices=['站立','微笑','眨眼','凝神'],default='站立')
+parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 if args.format=='glb':
@@ -28,11 +30,11 @@ for obj in list(bpy.data.objects):
 rig=next(o for o in bpy.data.objects if o.type=='ARMATURE')
 scene.collection.objects.link(rig)
 rig.animation_data_create()
-rig.animation_data.action=next(a for a in bpy.data.actions if a.name.endswith('_站立'))
+rig.animation_data.action=next(a for a in bpy.data.actions if a.name.endswith('_'+args.pose))
 rig.animation_data.action_slot=rig.animation_data.action.slots[0]
 for track in rig.animation_data.nla_tracks:
     track.mute=True
-scene.frame_set(1)
+scene.frame_set(args.frame)
 scene_settings(scene)
 camera_name='峨嵋正面相机' if args.view=='front' else '峨嵋剑修_头脸_相机'
 light_names=['峨嵋主光','峨嵋补光','峨嵋轮廓光'] if args.view=='front' else ['峨嵋剑修_头脸_主光','峨嵋剑修_头脸_轮廓光']
@@ -44,5 +46,6 @@ scene.camera=bpy.data.objects[camera_name]
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)
-scene.render.filepath=str(ROOT/'preview'/f'emei-{args.format}-lod{args.lod}-{args.view}.jpg')
+pose='' if args.pose=='站立' and args.frame==1 else '-'+args.pose+'-'+str(args.frame)
+scene.render.filepath=str(ROOT/'preview'/f'emei-{args.format}-lod{args.lod}-{args.view}{pose}.jpg')
 bpy.ops.render.render(write_still=True)

@@ -1,5 +1,6 @@
 """建立一次性本地 URP 检查工程，成功后删除工程缓存。"""
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -17,6 +18,9 @@ checker='VerifyEmei' if args.asset=='emei' else 'VerifyGuardian'
 source=ROOT/'exports'/asset
 if not args.unity.is_file() or not (source/(asset+'.fbx')).is_file():
     parser.error('需要已安装的 Unity 和对应导出脚本生成的完整 FBX。')
+# 多资产回读共用一次性工程，原生 Unity 预览必须串行使用同一目录。
+preview_lock=(ROOT/'exports/.unity-preview.lock').open('w')
+fcntl.flock(preview_lock,fcntl.LOCK_EX)
 project=ROOT/'exports/UnityPreview'
 (project/'Packages').mkdir(parents=True,exist_ok=True)
 (project/'ProjectSettings').mkdir(exist_ok=True)

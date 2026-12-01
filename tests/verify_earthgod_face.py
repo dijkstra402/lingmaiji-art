@@ -65,7 +65,8 @@ upper=(abs(base[:,0])<.011)&(base[:,1]<-.160)&(base[:,2]>1.622)&(base[:,2]<1.629
 lower=(abs(base[:,0])<.011)&(base[:,1]<-.160)&(base[:,2]>1.610)&(base[:,2]<1.616)
 cheek=(abs(abs(base[:,0])-.047)<.009)&(base[:,1]<-.112)&(abs(base[:,2]-1.646)<.009)
 recession={label:float(np.median((rest-base)[region,1])) for label,region in [('上唇',upper),('下唇',lower),('颊部',cheek)]}
-assert min(recession.values())>.002 and np.median((rest-base)[cheek,2])<-.001,'真实唇颊厚度或颊囊下垂不足'
+assert np.max(distance[upper|lower])<.0015,'年龄塑形重复压缩了已经标定的共用唇形'
+assert recession['颊部']>.002 and np.median((rest-base)[cheek,2])<-.001,'真实颊囊回收或下垂不足'
 assert .003<distance.max()<.010 and np.count_nonzero(distance>.001)>30,'颊囊和颞部骨相没有实际塑形'
 assert np.max(abs(points(body.data.shape_keys.key_blocks['合睑贴合'].data)-rest-source_delta))<1.e-6,'改骨相后闭眼矫正笼形偏移改变'
 normal=skin_normal(body)

@@ -244,10 +244,10 @@ for asset,folder,skinned in [(asset_id,'gods',True),(weapon_id,'weapons',False)]
                 counts=surface_crossings(rest,faces,samples)
                 assert max(counts)==0,'实际距离模型出现眼睑自交：'+str((obj.name,counts))
                 eye_intersections[name]=counts
-            if earth and label in ['微笑','凝神','关节检查','眨眼']:
+            if label in ['微笑','凝神','关节检查','眨眼']:
                 rest=samples[0]
                 region=(abs(rest[:,0])<.044)&(rest[:,1]<-.126)&(rest[:,2]>1.596)&(rest[:,2]<1.644)
-                face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤'])
+                face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤' if earth else '镇脉_皮肤'])
                 faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
                 assert len(faces)>80,'实际距离模型缺少完整口唇'
                 counts=surface_crossings(rest,faces,samples)

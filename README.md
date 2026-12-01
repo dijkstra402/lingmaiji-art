@@ -197,6 +197,8 @@ Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `un
 python3 tools/preview_unity.py --asset earthgod
 ```
 
+共用口唇检查使用 `tests/verify_lips.py -- --asset emei|guardian|earthgod --format source|glb|fbx`，覆盖真实四影响、三级导出、下颌张口、表情过渡、嘴角抬升和复位。峨嵋游戏近景可用 `tools/render_runtime.py -- --view face --pose 微笑 --frame 13` 本地静音生成。
+
 独立检验入口为 `tests/verify_earthgod_face.py`、`verify_earthgod_costume.py`、`verify_earthgod_props.py`、`verify_earthgod_assembly.py` 与 `verify_earthgod_cap.py`。实际游戏文件的近景可通过 `tools/render_guardian.py -- --asset earthgod --format glb --view portrait` 生成。Unity 使用“灵脉纪/导入行脚土地”菜单，所需完整 FBX 包按需生成到 `exports/GOD_TD`。头脸已收薄唇体并修复唇内返折，旅衣与布帽按实际毫米尺度校准纤维。实际地图里的整体风格与同屏性能仍需联调。
 
 ## 仙府青瓷盖碗

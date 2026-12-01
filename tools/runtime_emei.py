@@ -136,16 +136,17 @@ def prepare_runtime(c,rig):
             protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色','神将须_毛簇卡片','行脚须_毛簇卡片'))
             layered=source.name=='守脉袍_束腰' or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲'))
             ratio=.90 if level==2 and source.name.startswith('守脉袍_交领上衣') else .5 if level==2 and source.name=='守脉袍_束腰' else 1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
-            if c.name in ['GOD_ZM','GOD_TD'] and source==body and ratio<1:
+            if c.name=='CHR_M01_EM01' and level==2 and source==body:
+                ratio=.18
+            if source==body and ratio<1:
                 # 内外睑缘的折返点相隔不足一毫米，塌缩其中一圈会在闭眼时穿过另一圈。
                 bpy.ops.object.mode_set(mode='EDIT')
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                protected_vertices={v for v in editable.verts if abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
-                if c.name=='GOD_TD':
-                    # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
-                    protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
+                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
+                protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
                 for face in editable.faces:
                     if all(v not in protected_vertices for v in face.verts):
                         face.select_set(True)

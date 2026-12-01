@@ -3,6 +3,7 @@ import json
 import math
 
 import bpy
+import numpy as np
 from mathutils import Quaternion,Vector
 
 from build_bodies import rotate_world
@@ -197,6 +198,53 @@ def refine_head(c,rig,mats):
         bone.matrix_basis.identity()
     mask.show_viewport=True
     bpy.context.view_layer.update()
+    refine_lips(body)
+
+
+def refine_lips(body):
+    mesh=body.data
+    base=np.array([v.co[:] for v in mesh.vertices])
+    x,y,z=base.T
+    ax=abs(x)
+    shift=np.zeros_like(base)
+    def _fade(value):
+        t=np.clip(value,0,1)
+        return t*t*(3-2*t)
+    seam=1.6192-.0012*(ax/.023)**2
+    lip=np.exp(-(ax/.029)**4-((z-seam)/.014)**4)*_fade((-.148-y+19*x*x)/.014)
+    shift[:,1]+=.0046*lip
+    shift[:,2]-=.40*(z-seam)*lip
+    # 旧笼形的上下唇在返折处交叠。按原口轮匝骨的上下唇归属整理内层。
+    row=np.array([sum(g.weight*(1 if mesh_group.startswith(('oris03','oris05')) else -1)
+                      for g in v.groups if (mesh_group:=body.vertex_groups[g.group].name).startswith('oris'))
+                  for v in mesh.vertices])
+    contact=np.exp(-((z-seam)/.0037)**2)*_fade((.025-ax)/.004)*_fade((-.135-y)/.010)
+    shift[:,2]+=.00065*np.tanh(row*4.5)*contact
+    # 返折从唇正面向口内下斜，合口时能挡住牙列，张口后仍可自然分离。
+    inner=np.exp(-((z-seam)/.0055)**4)*_fade((.031-ax)/.007)*_fade((-.138-y+19*x*x)/.012)
+    shift[:,2]-=.82*(y+.158-19*x*x)*inner
+    # 嘴角上、下两层共同系于提唇肌和口轮匝肌，四权重截断后仍有一致的铰接点。
+    commissure=_fade((.008-abs(ax-.020))/.0045)*_fade((.010-abs(z-seam))/.006)*_fade((-.132-y)/.010)
+    bones=body.find_armature().data.bones
+    lower_jaw={b.name for b in bones['jaw'].children_recursive}|{'jaw'}
+    sulcus=_fade((.017-ax)/.007)*_fade((.011-abs(z-1.605))/.006)*_fade((-.131-y)/.014)
+    for index in np.flatnonzero(sulcus):
+        vertex=mesh.vertices[int(index)]
+        static=[(body.vertex_groups[g.group],g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in bones and body.vertex_groups[g.group].name not in lower_jaw]
+        for group,weight in static:
+            group.add([int(index)],weight*(1-sulcus[index]),'REPLACE')
+        body.vertex_groups['jaw'].add([int(index)],sum(w for _,w in static)*sulcus[index],'ADD')
+    for index in np.flatnonzero(commissure):
+        factor=commissure[index]
+        vertex=mesh.vertices[int(index)]
+        weights={body.vertex_groups[g.group].name:g.weight*(1-factor) for g in vertex.groups if body.vertex_groups[g.group].name in bones}
+        side='.L' if x[index]>0 else '.R'
+        for name,weight in [('oris03',.32),('oris07',.27),('levator05',.41)]:
+            weights[name+side]=weights.get(name+side,0)+weight*factor
+        for name,weight in weights.items():
+            body.vertex_groups[name].add([int(index)],weight,'REPLACE')
+    mesh.vertices.foreach_set('co',(base+shift).astype(np.float32).ravel())
+    mesh.update()
 
 
 def make_long_hair(c,rig,tree,mats):
@@ -304,7 +352,7 @@ def face_units():
 def add_expressions(rig,actions,scene):
     units=face_units()
     choices={'眨眼':[('LeftUpperLidClosed',1),('RightUpperLidClosed',1),('LeftLowerLidUp',.65),('RightLowerLidUp',.65)],
-             '微笑':[('MouthLeftPullUp',.40),('MouthRightPullUp',.40),('MouthLeftPullSide',.20),('MouthRightPullSide',.20)],
+             '微笑':[('MouthLeftPullUp',.10),('MouthRightPullUp',.10),('MouthLeftPullSide',.05),('MouthRightPullSide',.05)],
              '凝神':[('LeftBrowDown',.45),('RightBrowDown',.45),('LeftUpperLidClosed',.15),('RightUpperLidClosed',.15)]}
     face=[b.name for b in rig.data.bones['head'].children_recursive if not b.name.startswith('hair_')]
     for action in actions:
@@ -343,6 +391,13 @@ def add_expressions(rig,actions,scene):
                     bone=rig.pose.bones[name]
                     rest=bone.bone.matrix_local.to_quaternion()
                     bone.rotation_quaternion=bone.rotation_quaternion@(rest.inverted()@Quaternion().slerp(rotation,strength*factor)@rest)
+            if label=='微笑':
+                # 嘴角沿原有肌肉骨上提，保持内外唇在同一铰接区运动。
+                for side,sign in [('L',1),('R',-1)]:
+                    displacement=Vector((.0012*sign,.0002,.0017))*strength
+                    for name in ('oris03','oris07','levator05'):
+                        bone=rig.pose.bones[name+'.'+side]
+                        bone.location=bone.bone.matrix_local.to_3x3().inverted()@displacement
             for name in face:
                 rig.pose.bones[name].keyframe_insert('rotation_quaternion',frame=frame,group=name)
                 rig.pose.bones[name].keyframe_insert('location',frame=frame,group=name)
