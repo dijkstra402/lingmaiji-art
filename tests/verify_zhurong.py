@@ -25,6 +25,9 @@ parts=[o for o in c.objects if o.name.startswith(('火祭衣_','火祭饰_'))]
 groom=[o for o in c.objects if o.name.startswith(('分层束发_底发_','分层束发_梳理发束_','分层束发_鬓发_','分层束发_发际细丝_'))]
 meshes=[o for o in c.objects if o.type=='MESH']
 awake=bpy.data.collections['GOD_ZR_AWK']
+shoulder_rows,cols=c.objects['火祭衣_过肩帛']['顺布行列']
+front_rows=c.objects['火祭衣_前斜帛']['顺布行列'][0]
+back_rows=c.objects['火祭衣_背斜帛']['顺布行列'][0]
 labels=['站立','行走','奔跑','施法','受击','倒地','关节检查','握拳','眨眼','微笑','凝神','炎爆','火环','焚天']
 assert len(rig.data.bones)==211,'完整人物骨骼与两处掌心施法挂点不符'
 assert {a.name for a in bpy.data.actions if a.name.startswith(rig.name+'_')}=={rig.name+'_'+s for s in labels},'十四种完整动作不符'
@@ -66,7 +69,7 @@ def surface(obj):
     faces=[tuple(t.vertices) for t in mesh.loop_triangles]
     tree=BVHTree.FromPolygons(points,faces,all_triangles=True)
     evaluated.to_mesh_clear()
-    return tree,np.array([p[:] for p in points])
+    return tree,np.array([p[:] for p in points]),faces
 
 
 entities=[]
@@ -144,12 +147,17 @@ for linear in [False,True]:
         for frame in (range(1,26) if label in ['炎爆','火环','焚天'] else [1,7,13,19,25]):
             scene.frame_set(frame)
             bpy.context.view_layer.update()
-            skin,points=surface(body)
+            skin,points,_=surface(body)
             fitted={obj:surface(obj) for obj in wearables}
             for obj in wearables:
                 overlap=len(skin.overlap(fitted[obj][0]))
                 if overlap:
                     errors.append((linear,label,frame,obj.name,overlap))
+                if obj.name in ['火祭衣_前斜帛','火祭衣_过肩帛','火祭衣_背斜帛']:
+                    neighbours=[set(face) for face in fitted[obj][2]]
+                    intersections=sum(a<b and neighbours[a].isdisjoint(neighbours[b]) for a,b in fitted[obj][0].overlap(fitted[obj][0]))
+                    if intersections:
+                        errors.append((linear,label,frame,obj.name,'衣面自交',intersections))
             for obj in parts:
                 if obj.name.startswith(('火祭衣_束腰','火祭衣_裙片_')):
                     overlap=len(fitted[waist][0].overlap(fitted[obj][0]))
@@ -158,8 +166,13 @@ for linear in [False,True]:
             shoulder=fitted[c.objects['火祭衣_过肩帛']][1]
             front=fitted[c.objects['火祭衣_前斜帛']][1]
             back=fitted[c.objects['火祭衣_背斜帛']][1]
-            shoulder_gap=max(shoulder_gap,float(np.linalg.norm(shoulder[:11]-front[:11],axis=1).max()),
-                             float(np.linalg.norm(shoulder[16*11:17*11]-back[:11],axis=1).max()))
+            for layer in [0,1]:
+                first=layer*shoulder_rows*cols
+                last=first+(shoulder_rows-1)*cols
+                front_start=layer*front_rows*cols
+                back_start=layer*back_rows*cols
+                shoulder_gap=max(shoulder_gap,float(np.linalg.norm(shoulder[first:first+cols]-front[front_start:front_start+cols],axis=1).max()),
+                                 float(np.linalg.norm(shoulder[last:last+cols]-back[back_start:back_start+cols],axis=1).max()))
             if frame==13 and label in ['炎爆','火环','焚天']:
                 palm_movements[label]={side:round((rig.pose.bones['fx_palm.'+side].head-palms[side]).length,6) for side in ['L','R']}
                 assert min(palm_movements[label].values())>.03,'神技没有驱动实际掌心施法挂点'
@@ -171,7 +184,7 @@ for linear in [False,True]:
         if label!='倒地':
             assert np.max(abs(surface(body)[1]-start))<.00001,label+'首尾未复位'
     assert shoulder_gap<.00001,'前后斜帛与过肩裁片在动作中断开'
-    records.append({'蒙皮':'游戏四影响线性' if linear else '源保体积','实测姿态数':count,'过肩接缝最大间距米':shoulder_gap,'神技掌心位移米':palm_movements})
+    records.append({'蒙皮':'游戏四影响线性' if linear else '源保体积','实测姿态数':count,'过肩接缝最大间距米':shoulder_gap,'斜帛双层衣面自交':sum(e[-1] for e in errors if e[0]==linear and e[-2]=='衣面自交'),'神技掌心位移米':palm_movements})
     print('已完成蒙皮动作检查',records[-1],flush=True)
 print('衣冠、发际与裤腰分层异常',errors[:20],'异常总数',len(errors),flush=True)
 assert not errors,'衣冠或裤腰分层未通过实际动作检查'

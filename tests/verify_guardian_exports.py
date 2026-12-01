@@ -72,6 +72,7 @@ def surface_crossings(rest,faces,samples):
     triangles=weld[inverse].reshape(-1,3).tolist()
     counts=[]
     for coords in samples:
+        assert np.all(np.isfinite(coords)),'实际蒙皮后的检查坐标含非有限数值'
         tree=BVHTree.FromPolygons(coords[ids[source]],triangles,all_triangles=True)
         counts.append(sum(a<b and set(triangles[a]).isdisjoint(triangles[b]) for a,b in tree.overlap(tree)))
     return counts
@@ -206,6 +207,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     blink_weights={}
     smile_lift={}
     lip_intersections={}
+    cloth_intersections={}
     for label in [*labels,'关节检查','眨眼','微笑','凝神']:
         action=play_action(rig,levels,label,args.format)
         for level,obj in enumerate(levels):
@@ -227,6 +229,25 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
             assert delta>.0005,obj.name+'的'+label+'没有驱动实际网格'
             assert np.max(abs(samples[2]-samples[0]))<.00005,obj.name+'的'+label+'没有恢复'
             movements[name+'_'+label]=round(delta,6)
+            if args.asset=='zhurong' and label in labels:
+                material=list(obj.data.materials).index(bpy.data.materials['祝融_朱绢'])
+                faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==material and all(samples[0][i,2]>1.08 for i in t.vertices)])
+                assert len(faces)>7000,'实际距离模型缺少腰带以上的完整斜帛'
+                ids,inverse=np.unique(faces,return_inverse=True)
+                cloth_samples=[]
+                transform=np.asarray(obj.matrix_world)
+                for frame in range(1,26):
+                    scene.frame_set(frame)
+                    bpy.context.view_layer.update()
+                    evaluated=obj.evaluated_get(graph)
+                    mesh=evaluated.to_mesh()
+                    points=np.empty((len(mesh.vertices),3),dtype=np.float32)
+                    mesh.vertices.foreach_get('co',points.ravel())
+                    cloth_samples.append(np.einsum('ij,kj->ik',points[ids],transform[:3,:3])+transform[:3,3])
+                    evaluated.to_mesh_clear()
+                counts=surface_crossings(samples[0][ids],inverse.reshape(-1,3),cloth_samples)
+                assert max(counts)==0,'实际距离模型斜帛内外层自交：'+str((name,label,counts))
+                cloth_intersections[name+'_'+label]=counts
             if earth and label=='微笑':
                 face_material=list(obj.data.materials).index(bpy.data.materials['行脚_皮肤'])
                 skin_vertices=np.unique([i for tri in obj.data.loop_triangles if tri.material_index==face_material for i in tri.vertices])
@@ -276,6 +297,6 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     head=[(levels[0].matrix_world@v.co).z for v in mesh.vertices if abs((levels[0].matrix_world@v.co).x)<.25]
     assert abs(max(head)-source_top)<.00005,'角色米制高度偏离实际源文件：'+str((max(head),source_top))
     evaluated.to_mesh_clear()
-    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'结果':'通过'})
+    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'腰带以上斜帛逐帧自交':cloth_intersections,'结果':'通过'})
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print(title+('与独立武器' if god['weapon'] else '')+'的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

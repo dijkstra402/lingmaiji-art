@@ -1,4 +1,5 @@
 """制作火神祝融、火祭服饰、三种施法动作与共享身体的觉醒焰翼。"""
+import argparse
 import json
 import math
 import sys
@@ -268,7 +269,7 @@ def awakening(c,rig,mats):
     obj['焰羽数量']=18
 
 
-def main():
+def main(sculpt=False):
     scene,c,rig,body=prepare()
     paint_skin(body)
     refine_eyes(c,rig)
@@ -281,7 +282,7 @@ def main():
             continue
         obj.vertex_groups.clear()
         bind_surface(obj,project)
-    costume(c,rig,mats,project,skin,points,rows)
+    costume(c,rig,mats,project,skin,points,rows,sculpt)
     ornaments(c,rig,mats,project,skin)
     anchors(rig,skin)
     data=donor.data
@@ -321,4 +322,7 @@ def main():
 
 
 if __name__=='__main__':
-    main()
+    parser=argparse.ArgumentParser(description='制作祝融完整模型，可重新求解斜帛衣褶')
+    parser.add_argument('--sculpt',action='store_true',help='重新求解并保存原生斜帛衣褶')
+    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+    main(args.sculpt)

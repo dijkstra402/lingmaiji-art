@@ -10,6 +10,7 @@ from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
 from earthgod_costume import fit_weave_pitch,lined_panel
 from geometry import Surface,stroke
 from human_topology import bind_surface,normalized,surface_projector
+from zhurong_drape import COLS,ROWS,SHOULDER_ROWS,fit_sash,sash_pattern
 
 
 def materials():
@@ -89,7 +90,7 @@ def flame_leaf(surface,base,height,width,depth,weights,lean=0):
     surface.loft(rings,lambda j,a:weights,10)
 
 
-def costume(c,rig,mats,project,skin,points,rows):
+def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
     under=next(o for o in c.objects if o.name.startswith('训练内衫与长裤_'))
     under.data.materials.clear()
     under.data.materials.append(mats['炭布'])
@@ -136,48 +137,37 @@ def costume(c,rig,mats,project,skin,points,rows):
         for index,mat in enumerate(obj.data.materials):
             obj.data.materials[index]=mats['赤铜'] if mat.name in ['gold','镇脉_鎏金边'] else mats['炭布']
 
-    def sash_point(t,u,back):
-        target=Vector((.120-.230*t,.4 if back else -.4,1.485-.460*t))+Vector((.88,0,-.476))*u*.037
-        hit,n,_,_=skin.ray_cast(target,Vector((0,-1 if back else 1,0)),.8)
-        pleat=.00065*math.sin(22*t+u*.7)*math.sin(math.pi*(u+1)/2)**2
-        ease=(.007*math.exp(-((t-.10)/.10)**2)+.006*math.exp(-((t-.075)/.10)**2)) if not back else 0
-        return hit+n*(.0065+pleat+ease),n,project(hit)
+    sash_point,bridge=sash_pattern(project,skin)
+    sash_point,bridge=fit_sash(sash_point,bridge,next(o for o in c.objects if o.name.startswith('连续人体_')),sculpt)
     for back in [False,True]:
         name='火祭衣_'+('背斜帛' if back else '前斜帛')
-        obj=lined_panel(name,c,rig,mats['朱绢'],lambda t,u:sash_point(t,u,back),49,11,.0012)
+        obj=lined_panel(name,c,rig,mats['朱绢'],lambda t,u:sash_point(t,u,back),ROWS,COLS,.0012)
         obj.name=name
         obj.data.name=name
         fit_weave_pitch(obj,(64,64),(.38,.42))
         seams=Surface()
         for u in [-.96,.96]:
-            samples=[sash_point(j/48,u,back) for j in range(49)]
+            samples=[sash_point(j/(ROWS-1),u,back) for j in range(ROWS)]
             stroke(seams,[p+n*.0014 for p,n,w in samples],.00028,lambda j:samples[j][2],5)
         seams.build(name+'_缉边',c,mats['麻缝'],rig)
 
-    def bridge(t,u):
-        front,back=sash_point(0,u,False),sash_point(0,u,True)
-        if t==0:
-            return front
-        if t==1:
-            return back
-        a,b=front[0]+Vector((0,0,.055)),back[0]+Vector((0,0,.055))
-        p=front[0]*(1-t)**3+a*3*(1-t)**2*t+b*3*(1-t)*t*t+back[0]*t**3
-        center=(front[0]+back[0])/2
-        hit,n,_,_=skin.ray_cast(center,(p-center).normalized(),.30)
-        blend=min(1,t/.18,(1-t)/.18)
-        blend=blend*blend*(3-2*blend)
-        weights={name:weight*(1-blend) for name,weight in project(hit).items()}
-        weights['clavicle.L']=weights.get('clavicle.L',0)+blend
-        return hit+n*(.012+.003*math.sin(math.pi*t)),n,normalized(weights)
-    obj=lined_panel('火祭衣_过肩帛',c,rig,mats['朱绢'],bridge,17,11,.0012)
+    obj=lined_panel('火祭衣_过肩帛',c,rig,mats['朱绢'],bridge,SHOULDER_ROWS,COLS,.0012)
     obj.name='火祭衣_过肩帛'
     obj.data.name=obj.name
     fit_weave_pitch(obj,(64,64),(.38,.42))
     seam=Surface()
     for u in [-.96,.96]:
-        samples=[bridge(j/16,u) for j in range(17)]
+        samples=[bridge(j/(SHOULDER_ROWS-1),u) for j in range(SHOULDER_ROWS)]
         stroke(seam,[p+n*.0014 for p,n,w in samples],.00028,lambda j:samples[j][2],5)
     seam.build('火祭衣_过肩帛_缉边',c,mats['麻缝'],rig)
+
+    for name in ['火祭衣_前斜帛','火祭衣_过肩帛','火祭衣_背斜帛']:
+        obj=c.objects[name]
+        bpy.context.view_layer.objects.active=obj
+        modifier=obj.modifiers.new('静止斜帛分面','TRIANGULATE')
+        modifier.quad_method='SHORTEST_DIAGONAL'
+        while obj.modifiers.find(modifier.name)>0:
+            bpy.ops.object.modifier_move_up(modifier=modifier.name)
 
     belt=Surface()
     n=128

@@ -207,10 +207,13 @@ python3 tools/preview_unity.py --asset earthgod
 
 `assets/灵脉纪_祝融.blend` 保存火系输出神的身体、火祭衣冠与“焚天真身”三重焰翼，觉醒保留十八片分层焰羽和金焰火芯。按主线 C3 神迹的五方神选择制作。露臂斜帛、朱黑分片祭衣、赤铜护臂、七焰冠、额心丹焰与丹髓项珠均为独立可编辑部件；胸前火脉按静止坐标绘制并烘入游戏皮肤底色。火冠保留鎏钉与细脉，布料使用约0.38／0.42毫米的经纬纹距。
 
+斜帛以连续前、肩、后中面进行原生Cloth离线塑形，再拆成65×17、25×17、65×17的双层可编辑裁片；腰口渐收，缉边贴合实际衣褶。连续权重整理后两层共用四影响蒙皮，原生三角化在变形前固定薄层分面。普通重建严格重放压缩塑形数据，不保留实时布料或物理缓存；改变裁片后用 `tools/build_zhurong.py -- --sculpt` 重新求解。
+
 在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_zhurong.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_drape.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_eyes.py
