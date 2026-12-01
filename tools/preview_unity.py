@@ -37,6 +37,10 @@ report=preview/('镇脉神将Unity检查.json' if args.asset=='guardian' else '�
 report.unlink(missing_ok=True)
 log=project.parent/'unity-preview.log'
 env=dict(os.environ,LINGMAIJI_PREVIEW_OUT=str(preview))
+if args.asset=='guardian':
+    refs=json.loads((ROOT/'docs/镇脉神将头脸检查.json').read_text())['眨眼关节峰值']
+    for bone,pose in refs.items():
+        env['LINGMAIJI_BLINK_'+bone]=str(pose['局部转角度'])+','+str(pose['轴心位移米'])
 print('正在使用本机 Unity 静音检查三级模型、材质和动作。',flush=True)
 subprocess.run([str(args.unity),'-batchmode','-quit','-projectPath',str(project),'-executeMethod',checker+'.Run','-logFile',str(log)],env=env,check=True)
 data=json.loads(report.read_text())

@@ -14,6 +14,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from build_bodies import rotate_world
 from eye_surface import eye_sampler
+from runtime_emei import apply_surface_modifiers,restore_blink
 
 parser=argparse.ArgumentParser(description='检查神将头脸与肤质')
 parser.add_argument('--source',type=Path,default=ROOT/'assets/灵脉纪_镇脉神将.blend')
@@ -24,6 +25,7 @@ reference=next(o for o in bpy.data.collections['CHR_M01_EM01'].objects if o.name
 original=np.array([v.co[:] for v in reference.data.vertices])
 uv=np.array([loop.uv[:] for loop in reference.data.uv_layers.active.data])
 polygons=[tuple(p.vertices) for p in reference.data.polygons]
+brow_reference=np.asarray(bpy.data.images['剑修_眉丝底色与裁切'].pixels[:],dtype=np.float32).reshape(128,512,4)
 bpy.ops.wm.open_mainfile(filepath=str(args.source))
 bpy.context.window.scene=bpy.data.scenes['镇脉神将_编辑']
 scene=bpy.context.scene
@@ -77,6 +79,26 @@ mesh.free()
 hair=[o for o in c.objects if o.name.startswith(('剑修眉形_','剑修眼睑_','神将须_'))]
 material=hair[0].data.materials[0]
 assert material['透明方式']=='MASK' and all(o.data.materials[0]==material for o in hair),'眉须没有复用同一裁切材质'
+atlas=material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
+assert atlas.packed_file and tuple(atlas.size)==(512,512),'眉须图集缺失或未内嵌'
+groom=np.empty((512,512,4),dtype=np.float32)
+atlas.pixels.foreach_get(groom.ravel())
+assert np.allclose(groom[:128],brow_reference,atol=1/255),'神将图集改变了原眉毛的细丝裁切'
+for bottom in (144,328):
+    panel=groom[bottom:bottom+176]
+    coverage=(panel[:,:,3]>.5)
+    assert .12<coverage.mean()<.78 and not coverage[0].any() and not coverage[-1].any(),'须根须梢缺少分缕或图集边缘串色'
+    assert coverage[65:100].mean()>coverage[:15].mean() and coverage[65:100].mean()>coverage[-15:].mean(),'须束边缘没有渐细'
+    assert np.ptp(panel[:,:,0][coverage])>.06,'须丝色泽没有层次'
+for obj in hair:
+    tex=np.array([loop.uv[:] for loop in obj.data.uv_layers.active.data])
+    if obj.name.startswith(('剑修眉形_','剑修眼睑_')):
+        assert tex[:,1].max()<=.25,'眉毛或睫毛采到了须束图块'
+    if obj==cards:
+        assert np.all(((tex[:,1]>144/512)&(tex[:,1]<320/512))|((tex[:,1]>328/512)&(tex[:,1]<504/512))),'髭须或颏须跨越图集边界'
+    if obj.name=='神将须_近景细丝':
+        assert len(np.unique(tex[:,0]))==5 and np.allclose(tex[:,1],135/512),'近景须丝取色与图集色样不一致'
+
 for obj in hair:
     if obj==cards or obj.name.endswith('底色'):
         assert all(p.normal.y<0 for p in obj.data.polygons),'眉须曲面背向脸外'
@@ -105,7 +127,7 @@ def tree(obj):
     return result,triangles
 
 
-def visible_eyes():
+def visible_eyes(dense=False):
     sample=eye_sampler(eyes,graph)
     skin,_=tree(body)
     counts={}
@@ -113,9 +135,11 @@ def visible_eyes():
     for side in ['L','R']:
         eye=rig.data.bones['eye.'+side].head_local
         visible=0
-        for j in range(25):
-            for i in range(41):
-                origin=Vector((eye.x-.022+.044*i/40,-.35,eye.z-.018+.034*j/24))
+        xs=np.linspace(-.014,.014,57) if dense else np.linspace(-.022,.022,41)
+        zs=np.linspace(-.008,.006,113) if dense else np.linspace(-.018,.016,25)
+        for z in zs:
+            for x in xs:
+                origin=Vector((eye.x+x,-.35,eye.z+z))
                 hit=sample(origin)
                 flesh,_,_,_=skin.ray_cast(origin,Vector((0,1,0)),.6)
                 if hit is not None and (flesh is None or hit.y<flesh.y-.0001):
@@ -144,6 +168,7 @@ def oral_samples():
 
 reports=[]
 blink=[]
+lid_motion={}
 for linear in [False,True]:
     rig.animation_data_clear()
     for bone in rig.pose.bones:
@@ -153,8 +178,8 @@ for linear in [False,True]:
             if modifier.type=='ARMATURE':
                 body.modifiers.remove(modifier)
         bpy.context.view_layer.objects.active=body
-        for modifier in list(body.modifiers):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        apply_surface_modifiers(body)
+        restore_blink(body,rig)
         for group in list(body.vertex_groups):
             if group.name not in rig.data.bones:
                 body.vertex_groups.remove(group)
@@ -187,7 +212,10 @@ for linear in [False,True]:
         scene.frame_set(1)
         start=coordinates(body)
         hair_start={o.name:coordinates(o) for o in hair}
+        head_start=rig.pose.bones['head'].matrix.copy()
         eye_open,eye_samples=visible_eyes() if label=='眨眼' else ({},[])
+        if label=='眨眼':
+            dense_open,_=visible_eyes(dense=True)
         scene.frame_set(13)
         peak=coordinates(body)
         assert np.max(np.linalg.norm(peak-start,axis=1))>.0005,'表情未驱动真实头脸'
@@ -199,15 +227,38 @@ for linear in [False,True]:
                 assert not any(a<b and set(triangles[a]).isdisjoint(triangles[b]) for a,b in surface.overlap(surface)),'连续短须曲面自交'
         if label=='眨眼':
             eye_closed,_=visible_eyes()
-            assert all(eye_open[s]>60 and eye_closed[s]/eye_open[s]<.10 for s in ['L','R']),'眼睑未实际闭合'
+            dense_closed,_=visible_eyes(dense=True)
+            assert all(dense_open[s]>1000 and dense_closed[s]/dense_open[s]<.015 for s in ('L','R')),'眼角显露超过中立眼裂的百分之一点五'
+            for name in ('orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R'):
+                bone=rig.pose.bones[name]
+                lid_motion[name]={'局部转角度':float(np.rad2deg(bone.rotation_quaternion.angle)),'轴心位移米':bone.location.length}
+            neutral_from_peak=np.array(head_start@rig.pose.bones['head'].matrix.inverted())
+            brow_travel=max(float(np.linalg.norm(coordinates(o)@neutral_from_peak[:3,:3].T+neutral_from_peak[:3,3]-hair_start[o.name],axis=1).max()) for o in hair if o.name.startswith('剑修眉形_'))
+            assert brow_travel<.0005,'眨眼牵动眉骨上的眉毛：'+str(brow_travel)
+            assert all(eye_open[s]>60 and eye_closed[s]<=2 for s in ['L','R']),'闭眼后眼角仍显露'
+            region=(abs(abs(start[:,0])-.033)<.026)&(start[:,1]<-.117)&(start[:,2]>1.674)&(start[:,2]<1.731)
+            _,body_tris=tree(body)
+            orbital=[t for t in body_tris if all(region[i] for i in t)]
+            assert len(orbital)>9000,'未取到双眼完整前侧眼眶'
+            crossings={}
+            for frame in (1,10,11,12,13,14,15,16,25):
+                scene.frame_set(frame)
+                orbit=BVHTree.FromPolygons(coordinates(body),orbital,all_triangles=True)
+                crossings[str(frame)]=sum(a<b and set(orbital[a]).isdisjoint(orbital[b]) for a,b in orbit.overlap(orbit))
+                assert crossings[str(frame)]==0,'眼睑在闭合或回张时自交：'+str((linear,frame,crossings))
+            scene.frame_set(13)
+            cornea,_=tree(eyes)
             protrusion=[]
+            physical=[]
             for origin,globe in eye_samples:
                 flesh,_,_,_=skin.ray_cast(origin,Vector((0,1,0)),.6)
                 if flesh is not None:
                     protrusion.append(globe.y-flesh.y)
+                    shell,_,_,_=cornea.ray_cast(origin,Vector((0,1,0)),.6)
+                    physical.append(shell.y-flesh.y)
             assert max(protrusion)<.007 and sum(protrusion)/len(protrusion)<.003,'眨眼时眼睑过度前伸：'+str({'线性':linear,'最大米':max(protrusion),'平均米':sum(protrusion)/len(protrusion)})
-            blink.append({'蒙皮':'实际游戏四影响线性' if linear else '源文件保体积','中立可见采样':eye_open,'闭眼可见采样':eye_closed,
-                          '眼中区最大前伸米':max(protrusion),'眼中区平均前伸米':sum(protrusion)/len(protrusion)})
+            blink.append({'蒙皮':'实际游戏四影响线性' if linear else '源文件保体积','中立可见采样':eye_open,'闭眼可见采样':eye_closed,'眉毛最大位移米':brow_travel,'眼眶三角面':len(orbital),'逐帧非邻面交面':crossings,
+                          '密网中立可见':dense_open,'密网闭眼可见':dense_closed,'角膜外壳平均间距米':sum(physical)/len(physical),'角膜外壳最大间距米':max(physical),'眼中区最大前伸米':max(protrusion),'眼中区平均前伸米':sum(protrusion)/len(protrusion)})
         scene.frame_set(25)
         assert np.max(abs(coordinates(body)-start))<.00001,'表情首尾没有复位'
         for obj in hair:
@@ -226,6 +277,6 @@ for value in [0,1]:
     assert np.array_equal(before,coordinates(body)),'切换肤质法线改变了实际几何'
 assert shader.inputs['Normal'].links[0].from_node==normal and normal.inputs['Color'].links[0].from_node.image==image,'恢复肤质后丢失实际连接'
 args.report.write_text(json.dumps({'原始顶点':len(original),'面部变化顶点':int((delta>.0001).sum()),'最大骨相位移米':float(delta.max()),
-    '保留':'原始拓扑、UV、颈部和口唇核心','短须连续片数':components,'肤质法线像素':[2048,2048],'法线切线分量标准差':variation,
-    '法线开关恢复':'图像连接恢复且几何不变','眼睑闭合与前伸':blink,'动作':reports,'检查结果':'通过'},ensure_ascii=False,indent=2)+'\n')
+    '保留':'原始拓扑、UV、颈部和口唇核心','短须连续片数':components,'眉须共用图集像素':list(atlas.size),'肤质法线像素':[2048,2048],'法线切线分量标准差':variation,
+    '法线开关恢复':'图像连接恢复且几何不变','眼睑闭合与前伸':blink,'眨眼关节峰值':lid_motion,'动作':reports,'检查结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print('神将连续头脸、肌理烘焙、眉须蒙皮、口腔、眼睑与表情恢复检查通过。')

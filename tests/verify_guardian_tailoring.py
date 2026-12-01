@@ -13,6 +13,7 @@ from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
+from runtime_emei import apply_surface_modifiers,restore_blink
 from emei_drape import coat_signature,drape_coat,load_drape
 from guardian_tailoring import DATA,make_continuous_coat,shape_joint_allowance
 
@@ -162,8 +163,8 @@ for linear in [False,True]:
             if modifier.type=='ARMATURE':
                 body.modifiers.remove(modifier)
         bpy.context.view_layer.objects.active=body
-        for modifier in list(body.modifiers):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        apply_surface_modifiers(body)
+        restore_blink(body,rig)
         for group in list(body.vertex_groups):
             if group.name not in rig.data.bones:
                 body.vertex_groups.remove(group)

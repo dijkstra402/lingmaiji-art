@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from build_library import camera,light,scene_settings
 from geometry import box
+from guardian_playback import play_action
 from runtime_emei import disconnect_fbx_bones
 
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
@@ -38,7 +39,7 @@ if args.format=='glb':
     if args.view!='weapon':
         preview=bpy.data.scenes.new('神将游戏静音预览')
         for obj in bpy.data.objects:
-            if obj.type=='ARMATURE' or obj.name=='GOD_ZM_LOD0' or (args.view=='awakening' and obj.name=='GOD_ZM_AWKFX'):
+            if obj.type=='ARMATURE' or (obj.type=='MESH' and obj.data.name=='GOD_ZM_LOD0') or (args.view=='awakening' and obj.type=='MESH' and obj.name=='GOD_ZM_AWKFX'):
                 preview.collection.objects.link(obj)
         bpy.context.window.scene=preview
 if args.format=='fbx':
@@ -56,12 +57,7 @@ if args.skin_normal=='off':
     material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')
-    rig.animation_data_create()
-    for track in rig.animation_data.nla_tracks:
-        track.mute=True
-    action=next(a for a in bpy.data.actions if a.name.endswith('_'+args.pose))
-    rig.animation_data.action=action
-    rig.animation_data.action_slot=action.slots[0]
+    play_action(rig,[o for o in scene.objects if o.type=='MESH'],args.pose,args.format)
     scene.frame_set(args.frame)
 bpy.context.view_layer.update()
 graph=bpy.context.evaluated_depsgraph_get()

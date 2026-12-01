@@ -113,14 +113,39 @@ public static class VerifyGuardian
             }
         }
         Assert.IsTrue(hingeMovement > 5, "腰甲铰链约束没有烘焙到实际动作");
-        var eyelids = levels[0].bones.Where(b => b.name.StartsWith("orbicularis03.")).ToArray();
-        Assert.AreEqual(2, eyelids.Length, "缺少上眼睑实际关节");
+        var eyelids = levels[0].bones.Where(b => b.name.StartsWith("orbicularis03.") || b.name.StartsWith("orbicularis04.")).ToArray();
+        Assert.AreEqual(4, eyelids.Length, "上下眼睑应各有两处实际关节");
         var blink = clips.Single(c => c.name.Contains("眨眼"));
         blink.SampleAnimation(instance, 0);
         var lidStart = eyelids.Select(b => b.localPosition).ToArray();
+        var lidRotations = eyelids.Select(b => b.localRotation).ToArray();
         blink.SampleAnimation(instance, blink.length * .5f);
         var lidMovement = eyelids.Select((b, i) => Vector3.Distance(b.localPosition, lidStart[i])).ToArray();
-        Assert.IsTrue(lidMovement.All(d => Mathf.Abs(d - .007f) < .00005f), "眨眼上睑回收没有保留到实际动作");
+        foreach (var level in levels)
+        {
+            var mesh = level.sharedMesh;
+            var key = Enumerable.Range(0, mesh.blendShapeCount).Single(i => mesh.GetBlendShapeName(i).EndsWith("合睑贴合", StringComparison.Ordinal));
+            foreach (var clip in clips)
+            {
+                foreach (var t in new[] { 0f, .5f, 1f })
+                {
+                    clip.SampleAnimation(instance, clip.length * t);
+                    var expected = clip == blink && t == .5f ? 100f : 0f;
+                    Assert.IsTrue(Mathf.Abs(level.GetBlendShapeWeight(key) - expected) < .03f, "游戏端闭眼矫正与骨架动作不一致");
+                }
+            }
+        }
+        blink.SampleAnimation(instance, blink.length * .5f);
+        var maxAngleError = 0f;
+        var maxTravelError = 0f;
+        for (var i = 0; i < eyelids.Length; i++)
+        {
+            var reference = Environment.GetEnvironmentVariable("LINGMAIJI_BLINK_" + eyelids[i].name).Split(',');
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            maxAngleError = Mathf.Max(maxAngleError, Mathf.Abs(Quaternion.Angle(lidRotations[i], eyelids[i].localRotation) - float.Parse(reference[0], culture)));
+            maxTravelError = Mathf.Max(maxTravelError, Mathf.Abs(lidMovement[i] - float.Parse(reference[1], culture)));
+        }
+        Assert.IsTrue(maxAngleError < .02f && maxTravelError < .000015f, "游戏睑骨偏离源动作的闭合弧线");
         clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
         var camera = new GameObject("神将静音预览相机").AddComponent<Camera>();
         camera.clearFlags = CameraClearFlags.SolidColor;
@@ -226,7 +251,7 @@ public static class VerifyGuardian
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        File.WriteAllText(Path.Combine(output, "镇脉神将Unity检查.json"), "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"独立动作\": 14,\n  \"腰甲铰链\": 20,\n  \"预览视角\": 13,\n  \"眨眼上睑位移米\": " + lidMovement.Min().ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"发光像素差异\": " + emissionDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"肤质法线像素差异\": " + skinDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n");
+        File.WriteAllText(Path.Combine(output, "镇脉神将Unity检查.json"), "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"独立动作\": 14,\n  \"腰甲铰链\": 20,\n  \"预览视角\": 13,\n  \"睑骨位移最大误差米\": " + maxTravelError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"发光像素差异\": " + emissionDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"肤质法线像素差异\": " + skinDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n");
         Debug.Log("镇脉神将本地 Unity 普通与觉醒、三级距离、实际骨骼动作和静音预览检查通过。");
     }
 }

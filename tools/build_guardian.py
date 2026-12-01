@@ -18,7 +18,9 @@ from emei_hands import grip_rotations
 from emei_weapon import attach_sword,weapon_matrix
 from geometry import box,collection
 from guardian_armor import build_armor,build_awakening,build_halberd,build_helmet,make_materials
-from guardian_face import bake_blink,refine_face
+from guardian_eyelids import bake_blink
+from guardian_face import refine_face
+from guardian_harness import build_harness
 from guardian_tailoring import bake_shoulders,tailor
 
 
@@ -166,6 +168,7 @@ def main():
     tailor(c,rig,mats,skin,args.sculpt_cloth)
     skin=refine_face(c,rig)
     build_armor(c,rig,mats,skin)
+    build_harness(c,rig)
     build_helmet(c,rig,mats,skin)
     weapon=build_halberd(library,mats)
     hand=rig.data.bones['weapon_hand.R']

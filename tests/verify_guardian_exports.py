@@ -9,10 +9,12 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from runtime_emei import disconnect_fbx_bones
+from guardian_playback import lod_meshes,play_action
 
 parser=argparse.ArgumentParser(description='神将实际游戏文件回读')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
@@ -21,10 +23,11 @@ catalog=json.loads((ROOT/'catalogs/guardian.json').read_text())
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_镇脉神将.blend'))
 bpy.context.window.scene=bpy.data.scenes['镇脉神将_编辑']
 source_rig=bpy.data.objects['GOD_ZM_Rig']
+source_rig.animation_data_create()
 for obj in bpy.data.objects:
     if obj.type=='MESH':
         obj.hide_viewport=True
-probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R']
+probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R']
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
 for label in ['行走','奔跑','挥剑','关节检查','守关','眨眼']:
@@ -51,14 +54,29 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
             if accessor['componentType']!=5126:
                 continue
             width={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT2':4,'MAT3':9,'MAT4':16}[accessor['type']]
-            view=data['bufferViews'][accessor['bufferView']]
-            offset=28+length+view.get('byteOffset',0)+accessor.get('byteOffset',0)
-            values=np.ndarray((accessor['count'],width),dtype='<f4',buffer=raw,offset=offset,strides=(view.get('byteStride',width*4),4))
+            view=data['bufferViews'][accessor['bufferView']] if 'bufferView' in accessor else None
+            values=(np.ndarray((accessor['count'],width),dtype='<f4',buffer=raw,
+                               offset=28+length+view.get('byteOffset',0)+accessor.get('byteOffset',0),
+                               strides=(view.get('byteStride',width*4),4)) if view else
+                    np.zeros((accessor['count'],width),dtype='<f4'))
+            if 'sparse' in accessor:
+                sparse=accessor['sparse']
+                ids=sparse['indices']
+                index_view=data['bufferViews'][ids['bufferView']]
+                dtype={5121:'u1',5123:'<u2',5125:'<u4'}[ids['componentType']]
+                indices=np.frombuffer(raw,dtype=dtype,count=sparse['count'],offset=28+length+index_view.get('byteOffset',0)+ids.get('byteOffset',0))
+                change=sparse['values']
+                change_view=data['bufferViews'][change['bufferView']]
+                data_offset=28+length+change_view.get('byteOffset',0)+change.get('byteOffset',0)
+                values=values.copy()
+                values[indices]=np.frombuffer(raw,dtype='<f4',count=sparse['count']*width,offset=data_offset).reshape(-1,width)
             assert np.all(np.isfinite(values)),'几何、权重或动画含非有限数值'
             if index in normals:
                 assert np.max(abs(np.linalg.norm(values,axis=1)-1))<.0005,'GLB 法线不是单位向量'
         assert all('bufferView' in image for image in data.get('images',[])),'游戏图片没有内嵌'
         if skinned:
+            brow=next(m for m in data['materials'] if m['name']=='eyebrow')
+            assert brow.get('alphaMode')=='MASK' and 'baseColorTexture' in brow['pbrMetallicRoughness'],'游戏眉须图集丢失裁切'
             skin=next(m for m in data['materials'] if m['name']=='镇脉_皮肤')
             assert 'normalTexture' in skin and abs(skin['normalTexture'].get('scale',1)-1)<.0001,'神将肌理法线没有保留到 GLB'
             assert len(data['skins'])==1 and len(data['skins'][0]['joints'])==catalog['骨骼数'],'正常与觉醒没有共用完整骨架'
@@ -70,7 +88,10 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
                 normal=set(data['scenes'][level]['nodes'])
                 awakened=set(data['scenes'][level+3]['nodes'])
                 assert normal<awakened and len(awakened-normal)==1,'觉醒没有仅增加一个共享附加网格'
-                assert sum('mesh' in data['nodes'][i] for i in normal)==1,'正常场景叠加了多个距离模型'
+                visible=[data['nodes'][i] for i in normal if 'mesh' in data['nodes'][i]]
+                assert len(visible)==1,'正常场景叠加了多个距离模型'
+                name='GOD_ZM_LOD'+str(level)
+                assert visible[0]['name']==name and data['meshes'][visible[0]['mesh']]['name']==name,'场景节点与动画网格的距离层级不对应'
                 assert data['nodes'][next(iter(awakened-normal))]['name']=='GOD_ZM_AWKFX','觉醒附加网格不一致'
         if not skinned:
             assert not data.get('skins') and not data.get('animations'),'独立长戟包含人物骨架或动画'
@@ -80,6 +101,8 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
     if args.format=='fbx':
         spec=json.loads((path.parent/'materials.json').read_text())
         if skinned:
+            brow=next(m for m in spec['materials'] if m['name']=='eyebrow')
+            assert brow['texture'] and brow['alphaMode']=='MASK','眉须未写入 FBX 裁切材质说明'
             skin=next(m for m in spec['materials'] if m['name']=='镇脉_皮肤')
             assert skin['normalTexture'] and abs(skin['normalScale']-1)<.0001,'神将肌理法线没有保留到 FBX 材质说明'
         for record in spec['materials']:
@@ -105,6 +128,8 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
         reports.append({'标识':asset,'网格数':len(meshes),'长度米':round(height,6),'结果':'通过'})
         continue
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
+    groom=bpy.data.materials['eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
+    assert tuple(groom.size)==(512,512),'眉须回读未使用合并图集'
     skin=bpy.data.materials['镇脉_皮肤'].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'
@@ -123,15 +148,14 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
     for track in rig.animation_data.nla_tracks:
         track.mute=True
     graph=bpy.context.evaluated_depsgraph_get()
-    levels=[next(o for o in meshes if o.name=='GOD_ZM_LOD'+str(level)) for level in range(3)]
+    levels=lod_meshes(meshes,args.format)
     triangles=[len(o.data.loop_triangles) for o in levels]
-    assert triangles==catalog['运行时']['层级三角面'],'实际距离模型与制作目录不一致'
+    expected_counts=catalog['运行时']['层级三角面'] if args.format=='glb' else spec['lodTriangleCounts']
+    assert triangles==expected_counts,'实际距离模型与交付清单不一致'
     assert triangles[0]>triangles[1]>triangles[2],'距离层级没有实际减少几何'
     shoulder_error=0
     for label in ['行走','奔跑','挥剑','关节检查','守关','眨眼']:
-        action=next(a for a in bpy.data.actions if a.name.endswith('_'+label))
-        rig.animation_data.action=action
-        rig.animation_data.action_slot=action.slots[0]
+        action=play_action(rig,levels,label,args.format)
         for frame in [1,7,13,19,25]:
             scene.frame_set(frame)
             bpy.context.view_layer.update()
@@ -141,14 +165,17 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
                 shoulder_error=max(shoulder_error,(actual-shoulders[label,frame,name]).length)
     assert shoulder_error<.00005,'实际游戏文件丢失或改变了肩部或眼睑动作：'+str(shoulder_error)
     movements={}
+    eye_intersections={}
     for label in ['破阵','军魂','守关','关节检查','眨眼']:
-        action=next(a for a in bpy.data.actions if a.name.endswith('_'+label))
-        rig.animation_data.action=action
-        rig.animation_data.action_slot=action.slots[0]
-        for obj in levels:
+        action=play_action(rig,levels,label,args.format)
+        for level,obj in enumerate(levels):
+            name='GOD_ZM_LOD'+str(level)
             samples=[]
             for frame in [action.frame_range[0],sum(action.frame_range)/2,action.frame_range[1]]:
                 scene.frame_set(round(frame))
+                key=obj.data.shape_keys.key_blocks['合睑贴合']
+                expected=1 if label=='眨眼' and round(frame)==13 else 0
+                assert abs(key.value-expected)<.0001,'实际游戏动作丢失眼睑矫正或切换后残留：'+str((obj.name,label,frame,key.value))
                 evaluated=obj.evaluated_get(graph)
                 mesh=evaluated.to_mesh()
                 samples.append(np.array([(obj.matrix_world@v.co)[:] for v in mesh.vertices]))
@@ -156,7 +183,23 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
             delta=float(np.max(np.linalg.norm(samples[1]-samples[0],axis=1)))
             assert delta>.0005,obj.name+'的'+label+'没有驱动实际网格'
             assert np.max(abs(samples[2]-samples[0]))<.00005,obj.name+'的'+label+'没有恢复'
-            movements[obj.name+'_'+label]=round(delta,6)
+            movements[name+'_'+label]=round(delta,6)
+            if label=='眨眼':
+                rest=samples[0]
+                region=(abs(abs(rest[:,0])-.033)<.026)&(rest[:,1]<-.117)&(rest[:,2]>1.674)&(rest[:,2]<1.731)
+                face_material=list(obj.data.materials).index(bpy.data.materials['镇脉_皮肤'])
+                faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if t.material_index==face_material and all(region[i] for i in t.vertices)])
+                assert len(faces)>1000,'实际导出缺少完整眼眶'
+                ids,inverse=np.unique(faces,return_inverse=True)
+                # 游戏顶点可在 UV 缝上拆分，判定邻面须按中立时的同一几何点。
+                _,source,weld=np.unique(np.round(rest[ids],7),axis=0,return_index=True,return_inverse=True)
+                orbit_faces=weld[inverse].reshape(-1,3).tolist()
+                counts=[]
+                for coords in samples:
+                    orbit=BVHTree.FromPolygons(coords[ids[source]],orbit_faces,all_triangles=True)
+                    counts.append(sum(a<b and set(orbit_faces[a]).isdisjoint(orbit_faces[b]) for a,b in orbit.overlap(orbit)))
+                assert max(counts)==0,'实际距离模型出现眼睑自交：'+str((obj.name,counts))
+                eye_intersections[name]=counts
     rig.animation_data_clear()
     for bone in rig.pose.bones:
         bone.matrix_basis.identity()
@@ -166,6 +209,6 @@ for asset,folder,skinned in [('GOD_ZM','gods',True),('WPN_JI_ZM01','weapons',Fal
     head=[(levels[0].matrix_world@v.co).z for v in mesh.vertices if abs(v.co.x)<.25 and 1.80<v.co.z<2.3]
     assert 2.0<max(head)<2.3,'神将头盔缨穗米制尺寸不正确'
     evaluated.to_mesh_clear()
-    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'结果':'通过'})
+    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'结果':'通过'})
 (ROOT/'docs'/('镇脉神将导出检查.json' if args.format=='glb' else '镇脉神将FBX检查.json')).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print('神将与长戟的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

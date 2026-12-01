@@ -5,6 +5,54 @@ from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
+
+
+BLINK_KEY='合睑贴合'
+BLINK_ATTRIBUTE='合睑细分偏移'
+
+
+def apply_surface_modifiers(obj):
+    """先分别求值中立和矫正笼形，再以细分后差量穿过游戏减面。"""
+    keys=obj.data.shape_keys
+    if keys:
+        keys.animation_data_clear()
+        keys.key_blocks[BLINK_KEY].value=1
+        bpy.context.view_layer.update()
+        posed=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices
+        target=np.empty((len(posed),3),dtype=np.float32)
+        posed.foreach_get('co',target.ravel())
+        keys.key_blocks[BLINK_KEY].value=0
+        obj.shape_key_clear()
+    for modifier in list(obj.modifiers):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+    if keys is not None:
+        basis=np.empty((len(obj.data.vertices),3),dtype=np.float32)
+        obj.data.vertices.foreach_get('co',basis.ravel())
+        delta=obj.data.attributes.new(BLINK_ATTRIBUTE,'FLOAT_VECTOR','POINT')
+        delta.data.foreach_set('vector',(target-basis).ravel())
+
+
+def restore_blink(obj,rig):
+    attr=obj.data.attributes.get(BLINK_ATTRIBUTE)
+    if attr is None:
+        return
+    points=np.empty((len(obj.data.vertices),3),dtype=np.float32)
+    delta=np.empty_like(points)
+    attr.data.foreach_get('vector',delta.ravel())
+    obj.data.attributes.remove(attr)
+    obj.data.vertices.foreach_get('co',points.ravel())
+    obj.shape_key_add(name='基形',from_mix=False)
+    key=obj.shape_key_add(name=BLINK_KEY,from_mix=False)
+    key.data.foreach_set('co',(points+delta).ravel())
+    driver=key.driver_add('value').driver
+    driver.type='SUM'
+    control=driver.variables.new()
+    control.type='SINGLE_PROP'
+    control.targets[0].id=rig
+    control.targets[0].data_path='["合睑贴合"]'
+    obj.data.update()
+    rig.update_tag()
 
 
 def triangulate_mesh(obj):
@@ -33,8 +81,7 @@ def prepare_runtime(c,rig):
         for modifier in list(obj.modifiers):
             if modifier.type=='ARMATURE':
                 obj.modifiers.remove(modifier)
-        for modifier in list(obj.modifiers):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        apply_surface_modifiers(obj)
         for group in list(obj.vertex_groups):
             if group.name not in rig.data.bones:
                 obj.vertex_groups.remove(group)
@@ -75,7 +122,7 @@ def prepare_runtime(c,rig):
     for level in range(3):
         parts=[]
         for source in meshes:
-            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝')):
+            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝','神将甲_革带鞍缝.')):
                 continue
             if level==2 and source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹')):
                 continue
@@ -89,7 +136,20 @@ def prepare_runtime(c,rig):
             protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色','神将须_毛簇卡片'))
             layered=source.name=='守脉袍_束腰' or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲'))
             ratio=.90 if level==2 and source.name.startswith('守脉袍_交领上衣') else .5 if level==2 and source.name=='守脉袍_束腰' else 1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
-            if ratio<1 and len(obj.data.vertices)>64:
+            if c.name=='GOD_ZM' and source==body and ratio<1:
+                # 内外睑缘的折返点相隔不足一毫米，塌缩其中一圈会在闭眼时穿过另一圈。
+                bpy.ops.object.mode_set(mode='EDIT')
+                bpy.ops.mesh.select_mode(type='FACE')
+                bpy.ops.mesh.select_all(action='DESELECT')
+                editable=bmesh.from_edit_mesh(obj.data)
+                socket={v for v in editable.verts if abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                for face in editable.faces:
+                    if all(v not in socket for v in face.verts):
+                        face.select_set(True)
+                bmesh.update_edit_mesh(obj.data,loop_triangles=False,destructive=False)
+                bpy.ops.mesh.decimate(ratio=ratio)
+                bpy.ops.object.mode_set(mode='OBJECT')
+            elif ratio<1 and len(obj.data.vertices)>64:
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
                 modifier.use_collapse_triangulate=True
@@ -114,6 +174,7 @@ def prepare_runtime(c,rig):
         obj.name=c.name+'_LOD'+str(level)
         obj.parent=rig
         triangulate_mesh(obj)
+        restore_blink(obj,rig)
         modifier=obj.modifiers.new('骨骼蒙皮','ARMATURE')
         modifier.object=rig
         modifier.use_deform_preserve_volume=False

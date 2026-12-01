@@ -19,6 +19,9 @@ bpy.context.window.scene=bpy.data.scenes['镇脉神将_编辑']
 c=bpy.data.collections['GOD_ZM']
 rig=next(o for o in c.objects if o.type=='ARMATURE')
 levels=prepare_runtime(c,rig)
+# 带形态动画的网格在 Blender 回读时按数据块命名，层级名称应与场景节点一致。
+for level in levels:
+    level.data.name=level.name
 bpy.data.images['剑修_皮肤底色'].name='镇脉_皮肤底色'
 bpy.data.materials['剑修_皮肤'].name='镇脉_皮肤'
 awakening=bpy.data.collections['GOD_ZM_AWK']
@@ -59,9 +62,11 @@ out=ROOT/'assets/runtime/gods' if args.format=='glb' else ROOT/'exports/GOD_ZM'
 out.mkdir(parents=True,exist_ok=True)
 if args.format=='glb':
     path=out/'GOD_ZM.glb'
+    # 原生近似常量优化会抹除小于零点一毫米的睑骨轴心补偿。
     bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',use_selection=True,use_active_scene=True,
                              export_skins=True,export_animations=True,export_animation_mode='ACTIONS',
-                             export_anim_single_armature=False,export_force_sampling=True,export_apply=False,export_vertex_color='NONE')
+                             export_morph=True,export_morph_animation=True,export_try_sparse_sk=True,export_try_omit_sparse_sk=True,
+                             export_anim_single_armature=False,export_force_sampling=True,export_optimize_animation_size=False,export_apply=False,export_vertex_color='NONE')
     raw=path.read_bytes()
     length=struct.unpack_from('<I',raw,12)[0]
     data=json.loads(raw[20:20+length])
@@ -89,6 +94,7 @@ if args.format=='fbx':
     write_fbx_materials([*levels,aura],out)
     spec=json.loads((out/'materials.json').read_text())
     spec['lods']=[o.name for o in levels]
+    spec['lodTriangleCounts']=[len(o.data.loop_triangles) for o in levels]
     spec['awakeningMesh']=aura.name
     for record in spec['materials']:
         shader=bpy.data.materials[record['name']].node_tree.nodes.get('Principled BSDF')
