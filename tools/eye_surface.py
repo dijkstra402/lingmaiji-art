@@ -1,4 +1,5 @@
 """查询透明角膜之后的实际眼球表面。"""
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
@@ -15,6 +16,12 @@ def eye_sampler(eyes,graph):
     evaluated.to_mesh_clear()
     image=next(n.image for n in eyes.data.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
 
+    # Blender 的像素属性逐项读取会反复访问整张图；当前求值期间纹理固定。
+    width,height=image.size
+    rgba=np.empty(len(image.pixels),dtype=np.float32)
+    image.pixels.foreach_get(rgba)
+    opaque=(rgba[3::4]>.5).reshape(height,width)
+
     def sample(origin):
         for layer in range(8):
             hit,normal,index,distance=tree.ray_cast(origin,Vector((0,1,0)),.6)
@@ -22,9 +29,7 @@ def eye_sampler(eyes,graph):
                 return None
             tri=tris[index]
             uv=barycentric_transform(hit,points[tri[0]],points[tri[1]],points[tri[2]],*uvs[index])
-            pixel=(min(image.size[1]-1,max(0,int(uv.y*image.size[1])))*image.size[0]+
-                   min(image.size[0]-1,max(0,int(uv.x*image.size[0]))))*4+3
-            if image.pixels[pixel]>.5:
+            if opaque[min(height-1,max(0,int(uv.y*height))),min(width-1,max(0,int(uv.x*width)))]:
                 return hit
             origin=hit+Vector((0,.00001,0))
         raise ValueError('眼球透明层数与固定源数据不一致')
