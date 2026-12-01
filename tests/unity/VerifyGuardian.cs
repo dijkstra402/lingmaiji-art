@@ -236,7 +236,7 @@ public static class VerifyGuardian
         var emissionDifference = 0f;
         var skinDifference = 0f;
         var eyeDifference = 0f;
-        var viewCount = fire ? 20 : 13;
+        var viewCount = fire ? 25 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -301,7 +301,7 @@ public static class VerifyGuardian
                 camera.transform.LookAt(new Vector3(0, 1.73f, .02f));
                 camera.fieldOfView = 22;
             }
-            if (view >= 18)
+            if (view >= 18 && view <= 19)
             {
                 var joints = instance.GetComponentsInChildren<Transform>(true);
                 var elbow = joints.Single(t => t.name == "lowerarm01.R").position;
@@ -312,6 +312,26 @@ public static class VerifyGuardian
                 camera.transform.position = center + (front * (view == 18 ? 1 : -1) + axis * .25f).normalized * .42f;
                 camera.transform.LookAt(center);
                 camera.fieldOfView = 21;
+            }
+            if (view == 20 || view == 22)
+            {
+                camera.transform.position = new Vector3(view == 20 ? -.20f : .20f, 1.10f, view == 20 ? 1.15f : -1.15f);
+                camera.transform.LookAt(new Vector3(0, 1.037f, 0));
+                camera.fieldOfView = 24;
+            }
+            if (view == 21)
+            {
+                camera.transform.position = new Vector3(-.025f, 1.065f, .58f);
+                camera.transform.LookAt(new Vector3(0, 1.037f, .13f));
+                camera.fieldOfView = 24;
+            }
+            if (view >= 23)
+            {
+                var clip = clips.Single(c => c.name.Contains("关节检查"));
+                clip.SampleAnimation(instance, clip.length * .5f);
+                camera.transform.position = new Vector3(.35f, .77f, view == 23 ? 2.4f : -2.4f);
+                camera.transform.LookAt(new Vector3(0, .70f, 0));
+                camera.fieldOfView = 24;
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;

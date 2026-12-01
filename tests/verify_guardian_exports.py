@@ -6,6 +6,7 @@ import struct
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -76,6 +77,40 @@ def surface_crossings(rest,faces,samples):
         tree=BVHTree.FromPolygons(coords[ids[source]],triangles,all_triangles=True)
         counts.append(sum(a<b and set(triangles[a]).isdisjoint(triangles[b]) for a,b in tree.overlap(tree)))
     return counts
+
+
+def skirt_panels(obj):
+    faces=np.asarray([tuple(t.vertices) for t in obj.data.loop_triangles if obj.data.materials[t.material_index].name in ['祝融_朱绢','祝融_炭布']])
+    data=bpy.data.meshes.new('裙片回读连通面')
+    data.from_pydata([v.co[:] for v in obj.data.vertices],[],faces.tolist())
+    bm=bmesh.new()
+    bm.from_mesh(data)
+    source=bm.faces.layers.int.new('来源面')
+    for i,face in enumerate(bm.faces):
+        face[source]=i
+    bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.0000001)
+    driven={v.index for v in obj.data.vertices if any(obj.vertex_groups[g.group].name.startswith('cloth_') and g.weight>0 for g in v.groups)}
+    unseen={v for v in bm.verts if v.link_faces}
+    panels=[]
+    while unseen:
+        seed=unseen.pop()
+        group={seed}
+        stack=[seed]
+        while stack:
+            vertex=stack.pop()
+            for edge in vertex.link_edges:
+                other=edge.other_vert(vertex)
+                if other in unseen:
+                    unseen.remove(other)
+                    group.add(other)
+                    stack.append(other)
+        actual=faces[[f[source] for f in {f for v in group for f in v.link_faces}]]
+        if any(i in driven for triangle in actual for i in triangle):
+            panels.append(actual)
+    bm.free()
+    bpy.data.meshes.remove(data)
+    assert len(panels)==4,'实际游戏文件未恢复四片完整双层裙面'
+    return panels
 
 
 reports=[]
@@ -292,11 +327,33 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     for bone in rig.pose.bones:
         bone.matrix_basis.identity()
     bpy.context.view_layer.update()
+    skirt_intersections={}
+    if args.asset=='zhurong':
+        for obj in levels:
+            panels=skirt_panels(obj)
+            rest=np.asarray([(obj.matrix_world@v.co)[:] for v in obj.data.vertices])
+            for label in ['行走','奔跑','倒地','关节检查']:
+                play_action(rig,levels,label,args.format)
+                samples=[]
+                for frame in [1,7,13,19,25]:
+                    scene.frame_set(frame)
+                    bpy.context.view_layer.update()
+                    evaluated=obj.evaluated_get(graph)
+                    mesh=evaluated.to_mesh()
+                    samples.append(np.asarray([(obj.matrix_world@v.co)[:] for v in mesh.vertices]))
+                    evaluated.to_mesh_clear()
+                counts=[surface_crossings(rest,faces,samples) for faces in panels]
+                assert max(max(row) for row in counts)==0,'实际距离模型裙面反折：'+str((obj.name,label,counts))
+                skirt_intersections[obj.name+'_'+label]=counts
+        rig.animation_data_clear()
+        for bone in rig.pose.bones:
+            bone.matrix_basis.identity()
+        bpy.context.view_layer.update()
     evaluated=levels[0].evaluated_get(graph)
     mesh=evaluated.to_mesh()
     head=[(levels[0].matrix_world@v.co).z for v in mesh.vertices if abs((levels[0].matrix_world@v.co).x)<.25]
     assert abs(max(head)-source_top)<.00005,'角色米制高度偏离实际源文件：'+str((max(head),source_top))
     evaluated.to_mesh_clear()
-    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'腰带以上斜帛逐帧自交':cloth_intersections,'结果':'通过'})
+    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'腰带以上斜帛逐帧自交':cloth_intersections,'裙片关键姿态自交':skirt_intersections,'结果':'通过'})
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print(title+('与独立武器' if god['weapon'] else '')+'的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

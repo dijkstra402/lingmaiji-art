@@ -12,6 +12,7 @@ from geometry import Surface,stroke
 from human_topology import bind_surface,normalized,surface_projector
 from zhurong_crown import make_crown
 from zhurong_bracer import forge_copper,make_bracers
+from zhurong_belt import make_belt
 from zhurong_drape import COLS,ROWS,SHOULDER_ROWS,fit_sash,sash_pattern
 
 
@@ -81,16 +82,13 @@ def thin_shell(obj,thickness,material=None):
     bevel.width=thickness*.22
     bevel.segments=2
     bevel.angle_limit=.65
-
-
-def flame_leaf(surface,base,height,width,depth,weights,lean=0):
-    rings=[]
-    for j in range(21):
-        t=j/20
-        taper=math.sin(math.pi*(.035+.965*t))**.8
-        center=Vector(base)+Vector((lean*t*t+width*.32*math.sin(t*math.tau),0,height*t))
-        rings.append((center,Vector((width*taper+.00012,0,0)),Vector((0,depth*(.5+.5*taper),0))))
-    surface.loft(rings,lambda j,a:weights,10)
+    triangulate=obj.modifiers.new('静止双层分面','TRIANGULATE')
+    triangulate.quad_method='SHORTEST_DIAGONAL'
+    bpy.context.view_layer.objects.active=obj
+    armature=next(m for m in obj.modifiers if m.type=='ARMATURE')
+    # 先形成有厚度的静止布面，两层共同蒙皮，避免动作中重新选择相反的对角线。
+    while obj.modifiers.find(armature.name)<len(obj.modifiers)-1:
+        bpy.ops.object.modifier_move_down(modifier=armature.name)
 
 
 def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
@@ -172,22 +170,6 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
         while obj.modifiers.find(modifier.name)>0:
             bpy.ops.object.modifier_move_up(modifier=modifier.name)
 
-    belt=Surface()
-    n=128
-    for j in range(7):
-        z=1.008+.058*j/6
-        for i in range(n):
-            a=math.tau*i/n
-            radial=Vector((math.cos(a),math.sin(a),0))
-            p,normal,_,_=skin.ray_cast(Vector((0,0,z)),radial,.40)
-            belt.vertex(p+normal*(.016+.0013*math.sin(j*math.pi/6)),project(p),(i/n*6,j/6))
-    belt.faces=[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(6) for i in range(n)]
-    thin_shell(belt.build('火祭衣_束腰',c,mats['革'],rig),.003)
-    p,_,_,_=skin.ray_cast(Vector((0,0,1.008)),Vector((0,-1,0)),.4)
-    buckle=Surface()
-    flame_leaf(buckle,p+Vector((0,-.019,0)),.050,.018,.003,{'root':1},.003)
-    buckle.build('火祭饰_焰形带扣',c,mats['赤铜'],rig)
-
     leg_points=[Vector(p) for p,w in zip(points,rows) if sum(v for name,v in w.items() if name.startswith(('root','pelvis','upperleg','lowerleg')))>.3]
     radii=[]
     for j in range(29):
@@ -216,13 +198,13 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
             v=t*28-j
             radius=(radii[j][k]*(1-u)+radii[j][k+1]*u)*(1-v)+(radii[j+1][k]*(1-u)+radii[j+1][k+1]*u)*v
             radius+=.0038*math.sin(a*18+t)*math.sin(math.pi*t*.8)
+            radius+=.004*math.sin(math.pi*min(1,max(0,(t-.04)/.26)))**2
             p=Vector((radius*math.cos(a),radius*math.sin(a),1.026-.66*t+.020*math.cos(a*4)*t**5))
-            row=project(p)
-            waist=max(0,1-t/.16)
+            waist=min(1,max(0,(.30-t)/.26))
             waist=waist*waist*(3-2*waist)
-            upper=sum(w for key,w in row.items() if key.startswith('upperleg'))*(1-waist)
-            lower=sum(w for key,w in row.items() if key.startswith(('lowerleg','foot','toe')))*(1-waist)
-            return p,{'root':1-upper-lower,f'cloth_{label}0.{side}':upper,f'cloth_{label}1.{side}':lower}
+            lower=min(1,max(0,(t-.32)/.68))
+            lower=lower*lower*(3-2*lower)
+            return p,{'root':waist,f'cloth_{label}0.{side}':(1-waist)*(1-lower),f'cloth_{label}1.{side}':(1-waist)*lower}
         for j in range(29):
             for i in range(33):
                 t,a=j/28,start+(end-start)*i/32
@@ -254,6 +236,7 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
                     weights.append(w)
                 stroke(embroidery,coords,.00035,lambda j:weights[j],5)
         embroidery.build('火祭衣_焰绣_'+label+'.'+side,c,mats['鎏线'],rig)
+    make_belt(c,rig,mats,skin)
 
 
 def ornaments(c,rig,mats,project,skin):

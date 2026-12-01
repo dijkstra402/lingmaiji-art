@@ -35,6 +35,12 @@ assert len(awake.objects)==1 and awake.objects[0].parent==rig,'觉醒应只追�
 assert max(v.co.x for v in awake.objects[0].data.vertices)-min(v.co.x for v in awake.objects[0].data.vertices)>.70,'觉醒焰翼缺少展开的横向轮廓'
 assert not any(o.name.startswith(('镇关戟_','神将甲_','神将盔_','神将须_')) for o in meshes),'火神残留神将武器或衣冠'
 assert len([o for o in parts if o.name.startswith('火祭衣_裙片_')])==4,'分片祭衣不完整'
+for obj in [o for o in parts if o.name.startswith('火祭衣_裙片_')]:
+    for j in range(29):
+        rows=[{obj.vertex_groups[g.group].name:g.weight for g in v.groups if g.weight>0} for v in obj.data.vertices[j*33:(j+1)*33]]
+        assert all(row==rows[0] for row in rows),'同圈裙片没有连续一致的袍骨权重'
+        if j<2:
+            assert rows[0]=={'root':1},'带下裙口未完全固定在腰骨'
 rig.animation_data_clear()
 rig['合睑贴合']=0.
 for bone in rig.pose.bones:
@@ -153,7 +159,7 @@ for linear in [False,True]:
                 overlap=len(skin.overlap(fitted[obj][0]))
                 if overlap:
                     errors.append((linear,label,frame,obj.name,overlap))
-                if obj.name in ['火祭衣_前斜帛','火祭衣_过肩帛','火祭衣_背斜帛']:
+                if obj.name in ['火祭衣_前斜帛','火祭衣_过肩帛','火祭衣_背斜帛'] or obj.name.startswith('火祭衣_裙片_'):
                     neighbours=[set(face) for face in fitted[obj][2]]
                     intersections=sum(a<b and neighbours[a].isdisjoint(neighbours[b]) for a,b in fitted[obj][0].overlap(fitted[obj][0]))
                     if intersections:
@@ -184,7 +190,7 @@ for linear in [False,True]:
         if label!='倒地':
             assert np.max(abs(surface(body)[1]-start))<.00001,label+'首尾未复位'
     assert shoulder_gap<.00001,'前后斜帛与过肩裁片在动作中断开'
-    records.append({'蒙皮':'游戏四影响线性' if linear else '源保体积','实测姿态数':count,'过肩接缝最大间距米':shoulder_gap,'斜帛双层衣面自交':sum(e[-1] for e in errors if e[0]==linear and e[-2]=='衣面自交'),'神技掌心位移米':palm_movements})
+    records.append({'蒙皮':'游戏四影响线性' if linear else '源保体积','实测姿态数':count,'过肩接缝最大间距米':shoulder_gap,'斜帛与裙片双层衣面自交':sum(e[-1] for e in errors if e[0]==linear and e[-2]=='衣面自交'),'神技掌心位移米':palm_movements})
     print('已完成蒙皮动作检查',records[-1],flush=True)
 print('衣冠、发际与裤腰分层异常',errors[:20],'异常总数',len(errors),flush=True)
 assert not errors,'衣冠或裤腰分层未通过实际动作检查'

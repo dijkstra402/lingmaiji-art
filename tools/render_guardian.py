@@ -18,7 +18,7 @@ from god_assets import GODS
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
-parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','armor','grip','weapon','awakening'],default='front')
+parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','armor','grip','weapon','awakening'],default='front')
 parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
@@ -99,6 +99,10 @@ if args.view=='grip':
 if args.view in ['bracer','bracer-back']:
     center=rig.matrix_world@rig.pose.bones['lowerarm01.R'].head.lerp(rig.pose.bones['wrist.R'].head,.70)
     points=[p for p in points if (p-center).length<.095]
+if args.view in ['belt','belt-back','belt-clasp']:
+    root=rig.pose.bones['root']
+    center=rig.matrix_world@root.matrix@root.bone.matrix_local.inverted()@Vector((0,0,1.037))
+    points=[p for p in points if abs(p.z-center.z)<.075 and abs(p.x-center.x)<(.09 if args.view=='belt-clasp' else .25) and (args.view!='belt-clasp' or p.y<center.y-.055)]
 low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
 high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))
 center=(low+high)/2
@@ -109,7 +113,7 @@ material.use_nodes=True
 material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.045,.05,.055,1)
 material.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.9
 box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
-direction=Vector((-.65,2,-.2) if args.view=='bracer-back' else (.65,2,.5) if args.view=='back' else (2,-.65,.2) if args.view=='profile' else (.18,-2,.14) if args.view=='eyes' else (.65,-2,.5)).normalized()
+direction=Vector((-.65,2,-.2) if args.view=='bracer-back' else (.65,2,.5) if args.view in ['back','belt-back'] else (2,-.65,.2) if args.view=='profile' else (.18,-2,.14) if args.view in ['eyes','belt-clasp'] else (.65,-2,.5)).normalized()
 camera('神将自动取景相机',center+direction*size*2,center,65)
 corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
 frame=scene.camera.data.view_frame(scene=scene)
