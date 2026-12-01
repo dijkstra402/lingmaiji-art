@@ -166,7 +166,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
         continue
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
     groom=bpy.data.materials['行脚_霜眉银须' if earth else 'eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
-    assert tuple(groom.size)==(512,512),'眉须回读未使用合并图集'
+    assert tuple(groom.size)==((512,256) if args.asset=='zhurong' else (512,512)),'眉须回读图集尺寸不符'
     skin=bpy.data.materials[(god['skin']+'_皮肤')].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'

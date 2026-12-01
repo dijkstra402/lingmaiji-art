@@ -212,12 +212,15 @@ python3 tools/preview_unity.py --asset earthgod
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
 python3 tools/preview_unity.py --asset zhurong
 ```
 
 正式游戏文件为 `assets/runtime/gods/GOD_ZR.glb`。本机预览用 `tools/render_guardian.py -- --asset zhurong --format glb --view face`，施法可加 `--pose 焚天 --frame 13`。FBX按需生成至 `exports/GOD_ZR`，Unity菜单为“灵脉纪/导入祝融”；预制体默认关闭 `GOD_ZR_AWKFX`。此角色仍待整体造型、场景配色及同屏表现的最终美术验收，不能把骨骼与导出检查当作商业美术终稿。
+
+眉毛另按真实眉骨梳理，176根渐细实体丝的根径约46～70微米；眉头、眉身和眉尾改变生长方向，曲面较陡的眉尾按实际长度收短。眉底、实体丝与睫缘共用一张512×256裁切图，中远景移除实体细丝。`tests/verify_zhurong_groom.py` 默认检查源文件，也支持 `-- --format glb` 或 `-- --format fbx` 检查三级游戏网格；分别报告真实直径、裁切覆盖、五种动作各五帧的皮肤交面与切回复位。
 
 ## 仙府青瓷盖碗
 
