@@ -145,7 +145,7 @@ python3 tests/verify_export_selection.py
 python3 tools/preview_unity.py
 ```
 
-FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor/LingMaiJiImport.cs` 放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留方向法线、发际裁切、眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。当前骨架包含两根袖肘辅助骨，使用 Blender 标准局部半角旋转约束维持体积，导出时逐帧烘焙；飘带绑定位置与腰部动作也已更新，旧角色包需要整包重新生成，旧动作不能单独替换新骨架。袖筒两端开放，包含向内厚度与独立内衬；袖缘与缉线跟随同一袖圈权重。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。当前材质说明使用 `alphaMode` 区分不透明、裁切和混合；旧导出包需用当前脚本重新生成完整目录，不能只替换导入器。
+FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提交二进制。把该完整文件夹复制到 Unity 工程的 `Assets/LingMaiJi/CHR_M01_EM01`，并把 `unity/Editor` 下两份脚本放到 `Assets/Editor`；安装并启用 URP 14 后，执行“灵脉纪 → 导入峨嵋守脉剑修”。导入器建立 URP 材质、保留方向法线、发际裁切、眼球透明与十一种 Generic 动作，生成三级 LOD 预制体。当前骨架包含两根袖肘辅助骨，使用 Blender 标准局部半角旋转约束维持体积，导出时逐帧烘焙；飘带绑定位置与腰部动作也已更新，旧角色包需要整包重新生成，旧动作不能单独替换新骨架。袖筒两端开放，包含向内厚度与独立内衬；袖缘与缉线跟随同一袖圈权重。屏幕高度阈值为 60%、25%、3%；可在目标游戏场景继续调校。当前材质说明使用 `alphaMode` 区分不透明、裁切和混合；旧导出包需用当前脚本重新生成完整目录，不能只替换导入器。
 
 本地 Unity 检查脚本使用已安装的 2022.3.62f3c1 与 URP 14.0.12，实际检查重复导入、缺失材质描述后的恢复、网格与权重、材质贴图、动作变形与复位，并静音渲染三个层级及挥剑、屈肘、侧脸、胸腰衣褶和奔跑腰线等近景，共十三个视角。织物另做近景与法线开关对照，证明图片参与实际着色。另核对行走与奔跑的实际飘带骨骼位移。成功后删除一次性工程缓存，保留 JSON 报告和最新预览。可用 `--unity` 指定编辑器路径；全过程不使用云端 CI。
 
@@ -179,7 +179,7 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 
 增加 `-- --format fbx` 导出或检查 FBX。角色 GLB 位于 `assets/runtime/gods/GOD_ZM.glb`，正常与觉醒各三级场景，共用同一组身体网格、骨架、动作和图片；觉醒只增加神环与镇印网格。独立武器位于 `assets/runtime/weapons/WPN_JI_ZM01.glb`。FBX 和独立贴图按需生成到 `exports/GOD_ZM` 与 `exports/WPN_JI_ZM01`，材质说明包含距离网格、觉醒网格和发光参数。
 
-Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `unity/Editor/LingMaiJiImport.cs` 后使用“灵脉纪/导入镇脉神将”。预制体默认关闭 `GOD_ZM_AWKFX`，启用该对象即可切换觉醒，身体与关节保持共用。`python3 tools/preview_unity.py --asset guardian` 在本机版本中执行静音检查，成功后删除一次性工程与缓存。
+Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，复制 `unity/Editor` 下两份脚本到 `Assets/Editor` 后使用“灵脉纪/导入镇脉神将”。预制体默认关闭 `GOD_ZM_AWKFX`，启用该对象即可切换觉醒，身体与关节保持共用。`python3 tools/preview_unity.py --asset guardian` 在本机版本中执行静音检查，成功后删除一次性工程与缓存。
 
 `tools/render_guardian.py` 默认读取源文件静音预览；可选 `--format glb` 或 `--format fbx`，`--view` 支持正面 front、背面 back、头盔 face、面部 portrait、侧脸 profile、胸甲 armor、持握 grip、独立长戟 weapon 和觉醒 awakening。使用 `--pose 破阵 --frame 13` 查看动作峰值；面部近景可用 `--pose 眨眼`、`微笑` 或 `凝神`，加 `--skin-normal off` 对照关闭肤质法线的实际着色。直接编辑使用“镇脉神将_编辑”和“镇关长戟_编辑”场景，正常与觉醒共用身体，不能将两者当作两个独立基础角色。
 
@@ -225,7 +225,11 @@ python3 tools/preview_unity.py --asset zhurong
 
 赤金虹膜使用一对1024×1024底色与切线法线图，包含放射细纹、虹膜缘、瞳孔收边及低对比巩膜血管；原双层眼球拓扑与UV保留。上睑静止轮廓轻收，原身体闭眼峰值坐标保留；上下睑湿润内缘具有闭合实体截面、面部蒙皮及随皮肤求值的合睑矫正，三级游戏网格均保留这处接触结构。`tests/verify_zhurong_eyes.py` 默认检查两种源蒙皮，也支持 `-- --format glb` 或 `-- --format fbx`，覆盖真实虹膜尺度、逐帧闭合、自交、离肤距离、转眼与复位。专用近景可用 `tools/render_guardian.py -- --asset zhurong --format glb --view eyes`，半闭和闭眼可加 `--pose 眨眼 --frame 11` 或 `--frame 13`。
 
+上睫毛由64根独立渐细实体组成，根径约44～60微米、梢径不超过5.4微米，曲线长度约0.69～1.35毫米。根部直接贴合实际上睑边缘，随同一三角形的皮肤位置与方向闭合；复用既有面部骨架、眉丝材质和单个合睑控制，仅近景保留。眼部回归另检查真实根梢尺寸、闭合外向体积和逐帧根部贴合。
+
 三位神灵的合睑控制按浮点数求值，`tests/verify_blink_control.py` 直接对照原关键帧检查四分之一、半闭、四分之三和切换复位。已有旧源文件可运行 `tools/repair_blink_controls.py` 更新曲线标志，随后重新导出 GLB／FBX；不修改原关键帧或角色几何。祝融睑缘使用局部三角形坐标贴肤，避免微小面片的全局坐标计算放大误差；继续使用单个合睑修形。
+
+Unity合睑法线与切线在导入阶段按实际闭眼姿态离线标定，再逆蒙皮写回同一个形态。静止部位保留源方向，运行时无需烘焙重算。已有Unity工程需同时更新 `LingMaiJiImport.cs` 和 `LingMaiJiBlinkNormals.cs` 后重新执行角色导入菜单；实际方向误差与静止区域分别由本机检查验证。
 
 ## 仙府青瓷盖碗
 

@@ -1,0 +1,92 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+sealed class LingMaiJiBlinkNormals : AssetPostprocessor
+{
+    AnimationClip blink;
+
+    void OnPostprocessAnimation(GameObject root, AnimationClip clip)
+    {
+        if (clip.name.Contains("眨眼"))
+            blink = clip;
+    }
+
+    void OnPostprocessModel(GameObject model)
+    {
+        if (!assetPath.StartsWith("Assets/LingMaiJi/GOD_", StringComparison.Ordinal))
+            return;
+        if (blink == null)
+            throw new InvalidDataException("神灵导入缺少眨眼动作");
+        var rest = model.GetComponentsInChildren<Transform>(true).Select(t => (bone: t, position: t.localPosition, rotation: t.localRotation, scale: t.localScale)).ToArray();
+        blink.SampleAnimation(model, blink.length * .5f);
+        foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            var mesh = renderer.sharedMesh;
+            if (mesh.blendShapeCount == 0)
+                continue;
+            var name = mesh.GetBlendShapeName(0);
+            var weight = mesh.GetBlendShapeFrameWeight(0, 0);
+            var positions = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(0, 0, positions, null, null);
+            var normals = new Vector3[mesh.vertexCount];
+            var tangents = new Vector3[mesh.vertexCount];
+            var lids = renderer.bones.Select(b => b.name.StartsWith("orbicularis03.") || b.name.StartsWith("orbicularis04.")).ToArray();
+            var weights = mesh.boneWeights;
+            var moved = positions.Select((p, i) => p.sqrMagnitude > 1e-14f ||
+                lids[weights[i].boneIndex0] && weights[i].weight0 > 1e-5f ||
+                lids[weights[i].boneIndex1] && weights[i].weight1 > 1e-5f ||
+                lids[weights[i].boneIndex2] && weights[i].weight2 > 1e-5f ||
+                lids[weights[i].boneIndex3] && weights[i].weight3 > 1e-5f).ToArray();
+            // 邻面参与平滑，扩展时只读取初始影响集合，避免沿整个网格蔓延。
+            var affected = (bool[])moved.Clone();
+            var triangles = mesh.triangles;
+            for (var i = 0; i < triangles.Length; i += 3)
+            {
+                if (!moved[triangles[i]] && !moved[triangles[i + 1]] && !moved[triangles[i + 2]])
+                    continue;
+                affected[triangles[i]] = true;
+                affected[triangles[i + 1]] = true;
+                affected[triangles[i + 2]] = true;
+            }
+            // 从真实闭眼几何取得方向，再逆蒙皮回静止空间；静止部件保留原法线。
+            var surface = new Mesh();
+            renderer.BakeMesh(surface);
+            surface.RecalculateNormals();
+            surface.RecalculateTangents();
+            var targetNormals = surface.normals;
+            var targetTangents = surface.tangents;
+            var baseNormals = mesh.normals;
+            var baseTangents = mesh.tangents;
+            var bindposes = mesh.bindposes;
+            var matrices = renderer.bones.Select((bone, i) => renderer.transform.worldToLocalMatrix * bone.localToWorldMatrix * bindposes[i]).ToArray();
+            for (var i = 0; i < positions.Length; i++)
+            {
+                if (!affected[i])
+                    continue;
+                var matrix = Matrix4x4.identity;
+                for (var row = 0; row < 3; row++)
+                    for (var column = 0; column < 3; column++)
+                        matrix[row, column] = matrices[weights[i].boneIndex0][row, column] * weights[i].weight0 +
+                            matrices[weights[i].boneIndex1][row, column] * weights[i].weight1 +
+                            matrices[weights[i].boneIndex2][row, column] * weights[i].weight2 +
+                            matrices[weights[i].boneIndex3][row, column] * weights[i].weight3;
+                var inverse = matrix.inverse;
+                normals[i] = inverse.MultiplyVector(targetNormals[i]).normalized - baseNormals[i];
+                tangents[i] = inverse.MultiplyVector((Vector3)targetTangents[i]).normalized - (Vector3)baseTangents[i];
+            }
+            UnityEngine.Object.DestroyImmediate(surface);
+            mesh.ClearBlendShapes();
+            mesh.AddBlendShapeFrame(name, weight, positions, normals, tangents);
+        }
+        blink.SampleAnimation(model, 0);
+        foreach (var state in rest)
+        {
+            state.bone.localPosition = state.position;
+            state.bone.localRotation = state.rotation;
+            state.bone.localScale = state.scale;
+        }
+    }
+}

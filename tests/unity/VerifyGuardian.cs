@@ -142,18 +142,42 @@ public static class VerifyGuardian
         Assert.AreEqual(4, eyelids.Length, "上下眼睑应各有两处实际关节");
         var blink = clips.Single(c => c.name.Contains("眨眼"));
         blink.SampleAnimation(instance, 0);
+        var eyeCenter = (levels[0].bones.Single(b => b.name == "eye.L").position + levels[0].bones.Single(b => b.name == "eye.R").position) * .5f;
         var lidStart = eyelids.Select(b => b.localPosition).ToArray();
         var lidRotations = eyelids.Select(b => b.localRotation).ToArray();
         blink.SampleAnimation(instance, blink.length * .5f);
         var lidMovement = eyelids.Select((b, i) => Vector3.Distance(b.localPosition, lidStart[i])).ToArray();
+        var maxLidNormalError = 0f;
+        var maxLidTangentError = 0f;
         foreach (var level in levels)
         {
             var mesh = level.sharedMesh;
             Assert.AreEqual(1, mesh.blendShapeCount, "实际合睑修形数量不符");
             var key = Enumerable.Range(0, mesh.blendShapeCount).Single(i => mesh.GetBlendShapeName(i).EndsWith("合睑贴合", StringComparison.Ordinal));
             var morphNormals = new Vector3[mesh.vertexCount];
-            mesh.GetBlendShapeFrameVertices(key, 0, new Vector3[mesh.vertexCount], morphNormals, new Vector3[mesh.vertexCount]);
-            Assert.IsTrue(morphNormals.All(n => n.sqrMagnitude < .00000001f), "闭眼矫正不应覆盖未变形部位的源法线");
+            var morphPositions = new Vector3[mesh.vertexCount];
+            var morphTangents = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(key, 0, morphPositions, morphNormals, morphTangents);
+            Assert.IsTrue(morphNormals.Any(n => n.sqrMagnitude > .00000001f), "闭眼形态缺少真实姿态的法线矫正");
+            var vertices = mesh.vertices;
+            Assert.IsTrue(Enumerable.Range(0, vertices.Length).Where(i => {
+                var p = level.transform.TransformPoint(vertices[i]) - eyeCenter;
+                return Mathf.Abs(p.x) > .07f || Mathf.Abs(p.y) > .05f || Mathf.Abs(p.z) > .05f;
+            }).All(i => morphNormals[i].sqrMagnitude < .00000001f && morphTangents[i].sqrMagnitude < .00000001f), "合睑覆盖了眼部以外的源方向");
+            blink.SampleAnimation(instance, blink.length * .5f);
+            var surface = new Mesh();
+            level.BakeMesh(surface);
+            var actualNormals = surface.normals;
+            var actualTangents = surface.tangents;
+            surface.RecalculateNormals();
+            surface.RecalculateTangents();
+            var referenceNormals = surface.normals;
+            var referenceTangents = surface.tangents;
+            var changing = Enumerable.Range(0, vertices.Length).Where(i => morphPositions[i].sqrMagnitude > 1e-12f).ToArray();
+            maxLidNormalError = Mathf.Max(maxLidNormalError, changing.Max(i => Vector3.Angle(actualNormals[i], referenceNormals[i])));
+            maxLidTangentError = Mathf.Max(maxLidTangentError, changing.Max(i => Vector3.Angle(actualTangents[i], referenceTangents[i])));
+            UnityEngine.Object.DestroyImmediate(surface);
+            Assert.IsTrue(maxLidNormalError < 1 && maxLidTangentError < 1, "合睑方向偏离实际变形曲面：" + maxLidNormalError + "／" + maxLidTangentError);
             foreach (var clip in clips)
             {
                 foreach (var t in new[] { 0f, 9f / 24f, 10f / 24f, 11f / 24f, .5f, 13f / 24f, 14f / 24f, 15f / 24f, 1f })
@@ -316,7 +340,9 @@ public static class VerifyGuardian
             "  \"独立动作\": 14,\n" +
             "  \"" + hingeLabel + "\": 20,\n" +
             "  \"预览视角\": " + viewCount + ",\n" +
-            "  \"形态法线\": \"沿用骨骼变形后的源法线\",\n" +
+            "  \"形态法线\": \"闭眼实际姿态逆蒙皮矫正，静止部位保留源方向\",\n" +
+            "  \"合睑法线最大误差度\": " + maxLidNormalError.ToString(cultureInfo) + ",\n" +
+            "  \"合睑切线最大误差度\": " + maxLidTangentError.ToString(cultureInfo) + ",\n" +
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +

@@ -34,6 +34,19 @@ if args.format=='source':
     skin=next(o for o in bpy.data.collections['GOD_ZR'].objects if o.name.startswith('连续人体_'))
     eyes=next(o for o in bpy.data.collections['GOD_ZR'].objects if o.name.startswith('双眼_'))
     lining=bpy.data.objects['火祭眼_睑缘湿线']
+    lashes=next(o for o in bpy.data.collections['GOD_ZR'].objects if o.name.startswith('剑修眼睑_'))
+    rings=np.array([v.co[:] for v in lashes.data.vertices]).reshape(-1,6,6,3)
+    centers=rings.mean(axis=2)
+    root_diameters=np.linalg.norm(rings[:,0,0]-centers[:,0],axis=1)*2e6
+    tip_diameters=np.linalg.norm(rings[:,-1,0]-centers[:,-1],axis=1)*2e6
+    lengths=np.linalg.norm(np.diff(centers,axis=1),axis=2).sum(axis=1)*1000
+    assert len(rings)==64 and root_diameters.min()>42 and root_diameters.max()<63,'上睫毛数量或根径过粗'
+    assert tip_diameters.max()<6.5 and lengths.min()>.65 and lengths.max()<1.5,'睫毛缺少渐细梢端或长度失衡'
+    bm=bmesh.new()
+    bm.from_mesh(lashes.data)
+    assert all(e.is_manifold for e in bm.edges) and bm.calc_volume(signed=True)>0,'睫毛实体缺少闭合外向体积'
+    bm.free()
+    report['睫毛实体']={'数量':len(rings),'根径微米':[round(float(root_diameters.min()),2),round(float(root_diameters.max()),2)],'最大梢径微米':round(float(tip_diameters.max()),2),'曲线长度毫米':[round(float(lengths.min()),3),round(float(lengths.max()),3)]}
     bm=bmesh.new()
     bm.from_mesh(lining.data)
     assert all(e.is_manifold for e in bm.edges) and bm.calc_volume(signed=True)>0,'睑缘湿线缺少闭合外向体积'
@@ -65,7 +78,7 @@ if args.format!='source':
 rig=next(o for o in bpy.data.objects if o.type=='ARMATURE')
 if args.format=='fbx':
     disconnect_fbx_bones(rig)
-parts=[skin,eyes,lining] if args.format=='source' else lod_meshes([o for o in bpy.data.objects if o.type=='MESH'],args.format,'GOD_ZR')
+parts=[skin,eyes,lining,lashes] if args.format=='source' else lod_meshes([o for o in bpy.data.objects if o.type=='MESH'],args.format,'GOD_ZR')
 levels=[(skin,eyes,lining)] if args.format=='source' else [(o,o,o) for o in parts]
 shader=bpy.data.materials['祝融_赤金眼球'].node_tree.nodes.get('Principled BSDF')
 color=shader.inputs['Base Color'].links[0].from_node.image
@@ -133,7 +146,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         reset()
         selections={}
         eye_uvs=[]
-        for kind,obj in [('skin',skin),('eye',eyes),('lining',lining)]:
+        for kind,obj in [('skin',skin),('eye',eyes),('lining',lining)]+([('lash',lashes if args.format=='source' else skin)] if level==0 else []):
             evaluated=obj.evaluated_get(graph)
             mesh=evaluated.to_mesh()
             mesh.calc_loop_triangles()
@@ -148,6 +161,10 @@ for linear in ([False,True] if args.format=='source' else [True]):
                     continue
                 if kind=='lining':
                     if args.format=='source' or material=='祝融_睑缘湿润':
+                        faces.append(tuple(tri.vertices))
+                    continue
+                if kind=='lash':
+                    if (args.format=='source' or material=='eyebrow') and all(abs(p.x)<.064 and p.y<-.105 and 1.690<p.z<1.719 for p in points):
                         faces.append(tuple(tri.vertices))
                     continue
                 if args.format!='source' and material!='祝融_赤金眼球':
@@ -166,7 +183,14 @@ for linear in ([False,True] if args.format=='source' else [True]):
             ids,inverse=np.unique(faces,return_inverse=True)
             selections[kind]=(obj,ids,inverse.reshape(-1,3))
             evaluated.to_mesh_clear()
-        rests={obj:coordinates(obj) for obj in {skin,eyes,lining}}
+        rests={obj:coordinates(obj) for obj,_,_ in selections.values()}
+        lash_roots=[]
+        if level==0:
+            obj,ids,_=selections['lash']
+            skin_ids=selections['skin'][1]
+            tree=BVHTree.FromPolygons(rests[skin][skin_ids],selections['skin'][2],all_triangles=True)
+            lash_roots=[int(i) for i in ids if tree.find_nearest(Vector(rests[obj][i]))[3]<.00010]
+            assert len(lash_roots)>200,'睫毛根部没有贴合真实上睑边缘：'+str(len(lash_roots))
         ids=selections['skin'][1]
         _,weld=np.unique(np.round(rests[skin][ids],7),axis=0,return_inverse=True)
         neighbours=[set(row) for row in weld[selections['skin'][2]]]
@@ -202,12 +226,19 @@ for linear in ([False,True] if args.format=='source' else [True]):
         counts=[]
         outer_gap=0.
         frame_gaps=[]
+        lash_gap=0.
+        root_gap=0.
         for frame in [1,*range(9,18),25]:
             bpy.context.scene.frame_set(frame)
             bpy.context.view_layer.update()
-            posed={obj:coordinates(obj) for obj in {skin,eyes,lining}}
+            posed={obj:coordinates(obj) for obj,_,_ in selections.values()}
             surfaces={kind:BVHTree.FromPolygons(posed[obj][ids],faces,all_triangles=True) for kind,(obj,ids,faces) in selections.items()}
             tree=surfaces['skin']
+            if level==0:
+                obj,ids,_=selections['lash']
+                lash_gap=max(lash_gap,max(tree.find_nearest(Vector(posed[obj][i]))[3] for i in ids))
+                root_gap=max(root_gap,max(tree.find_nearest(Vector(posed[obj][i]))[3] for i in lash_roots))
+                assert lash_gap<.0016 and root_gap<.00015,'睫毛随眨眼悬离上睑：'+str((linear,frame,lash_gap,root_gap))
             frame_gap=0.
             for point in posed[lining][selections['lining'][1]]:
                 nearest,normal,_,gap=tree.find_nearest(point)
@@ -245,7 +276,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         assert outer_gap<.001,'睑缘湿线明显悬离皮肤：'+str(outer_gap)
         reset()
         assert np.max(abs(coordinates(eyes)[eye_ids]-gaze))<1e-6,'切回中立后眼球未复位'
-        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'转眼与复位':'通过'})
+        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'睫毛根部最大离肤毫米':round(root_gap*1000,4),'睫毛最大离肤毫米':round(lash_gap*1000,4),'转眼与复位':'通过'})
         print('已通过眼部蒙皮检查：'+str(report['蒙皮检查'][-1]),flush=True)
 report['结果']='通过'
 (ROOT/'docs'/('祝融眼部'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')

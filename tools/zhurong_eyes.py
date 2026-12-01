@@ -109,6 +109,69 @@ def refine_eyes(c,rig):
     bpy.context.view_layer.update()
 
 
+def lash_surface(paths):
+    surface=Surface()
+    rng=np.random.default_rng(3218)
+    for rows in [paths[1],paths[3]]:
+        sign=1 if rows[len(rows)//2][0].x>0 else -1
+        for j in range(32):
+            t=.12+.82*(j+.5+rng.uniform(-.30,.30))/32
+            index=round((t if sign>0 else 1-t)*(len(rows)-1))
+            point,normal,row,*_=rows[index]
+            tangent=(rows[index+1][0]-rows[index-1][0]).normalized()
+            up=normal.cross(tangent).normalized()
+            length=rng.uniform(.00085,.00135)*(1-.25*abs(2*t-1))
+            radius=rng.uniform(.000022,.000030)
+            points=[point+normal*(.000020+length*k/5)+tangent*(sign*.18*length*k/5)+up*(.14*length*(k/5)**2) for k in range(6)]
+            rings=[]
+            for k,center in enumerate(points):
+                direction=(points[min(k+1,5)]-points[max(0,k-1)]).normalized()
+                across=direction.cross(Vector((0,0,1))).normalized()
+                thickness=radius*(1-.91*(k/5)**1.2)
+                rings.append((center,across*thickness,direction.cross(across)*thickness))
+            surface.loft(rings,lambda k,a:row,6)
+    return surface
+
+
+def closure_shape(obj,target,rig,graph):
+    original=np.array([v.co[:] for v in obj.data.vertices],dtype=np.float32)
+    obj.shape_key_add(name='基形',from_mix=False)
+    key=obj.shape_key_add(name='合睑贴合',from_mix=False)
+    key.value=1.
+
+    def posed():
+        evaluated=obj.evaluated_get(graph)
+        mesh=evaluated.to_mesh()
+        points=np.array([v.co[:] for v in mesh.vertices],dtype=np.float64)
+        evaluated.to_mesh_clear()
+        return points
+
+    base=posed()
+    axes=[]
+    for axis in range(3):
+        trial=original.copy()
+        trial[:,axis]+=.005
+        key.data.foreach_set('co',trial.ravel())
+        obj.data.update()
+        bpy.context.view_layer.update()
+        axes.append((posed()-base)/.005)
+    change=np.asarray(target.vertices)-base
+    corrected=original+np.linalg.solve(np.stack(axes,axis=2),change[:,:,None])[:,:,0]
+    key.data.foreach_set('co',corrected.astype(np.float32).ravel())
+    driver=key.driver_add('value').driver
+    driver.type='SUM'
+    control=driver.variables.new()
+    control.type='SINGLE_PROP'
+    control.targets[0].id=rig
+    control.targets[0].data_path='["合睑贴合"]'
+    obj.data.update()
+    bpy.context.view_layer.update()
+    error=float(np.linalg.norm(posed()-np.asarray(target.vertices),axis=1).max())
+    obj['合睑曲面拟合最大误差米']=error
+    assert error<.00001,'合睑曲面拟合误差过大：'+str((obj.name,error))
+    print(obj.name+'合睑曲面拟合最大误差米：'+str(error),flush=True)
+
+
 def add_waterline(c,rig,donor,project,skin):
     from eye_surface import eye_sampler
 
@@ -158,6 +221,13 @@ def add_waterline(c,rig,donor,project,skin):
         surface.loft(rings,lambda j,a:rows[j][2],8)
     obj=surface.build('火祭眼_睑缘湿线',c,material,rig)
     obj['用途']='有实体截面的上下睑内缘，随原眼睑与合睑矫正共同运动'
+    for previous in [o for o in c.objects if o.name.startswith('剑修眼睑_')]:
+        bpy.data.objects.remove(previous,do_unlink=True)
+    lashes=lash_surface(paths).build('剑修眼睑_睫缘细丝',c,bpy.data.materials['eyebrow'],rig)
+    for loop in lashes.data.uv_layers.active.data:
+        u,v=loop.uv
+        loop.uv=((.5+2*u)/512,(.5+2*v)/512)
+    lashes['造型']='六十四根渐细上睫毛，根部贴合实际睑缘，内眦留空，错落长度与梢端弧度'
     scene=bpy.context.scene
     action=bpy.data.actions[rig.name+'_眨眼']
     rig.animation_data_create().action=action
@@ -170,6 +240,7 @@ def add_waterline(c,rig,donor,project,skin):
     normals=[v.normal.copy() for v in mesh.vertices]
     evaluated.to_mesh_clear()
     target=Surface()
+    closed_paths=[]
     for rows in paths:
         points=[]
         directions=[]
@@ -180,6 +251,7 @@ def add_waterline(c,rig,donor,project,skin):
             normal=(a+(b-a)*bary.y+(d-a)*bary.z).normalized()
             points.append(point+normal*.000025)
             directions.append(normal)
+        closed_paths.append([(point,normal,row[2]) for point,normal,row in zip(points,directions,rows)])
         rings=[]
         for j,point in enumerate(points):
             tangent=(points[min(j+1,len(points)-1)]-points[max(0,j-1)]).normalized()
@@ -187,42 +259,8 @@ def add_waterline(c,rig,donor,project,skin):
             radius=.00032+.00002*(2*j/(len(points)-1)-1)**2
             rings.append((point,across*radius,tangent.cross(across)*radius))
         target.loft(rings,lambda j,a:{},8)
-    original=np.array([v.co[:] for v in obj.data.vertices],dtype=np.float32)
-    obj.shape_key_add(name='基形',from_mix=False)
-    key=obj.shape_key_add(name='合睑贴合',from_mix=False)
-    key.value=1.
-
-    def posed():
-        evaluated=obj.evaluated_get(graph)
-        mesh=evaluated.to_mesh()
-        points=np.array([v.co[:] for v in mesh.vertices],dtype=np.float64)
-        evaluated.to_mesh_clear()
-        return points
-
-    base=posed()
-    axes=[]
-    for axis in range(3):
-        trial=original.copy()
-        trial[:,axis]+=.005
-        key.data.foreach_set('co',trial.ravel())
-        obj.data.update()
-        bpy.context.view_layer.update()
-        axes.append((posed()-base)/.005)
-    change=np.asarray(target.vertices)-base
-    corrected=original+np.linalg.solve(np.stack(axes,axis=2),change[:,:,None])[:,:,0]
-    key.data.foreach_set('co',corrected.astype(np.float32).ravel())
-    driver=key.driver_add('value').driver
-    driver.type='SUM'
-    control=driver.variables.new()
-    control.type='SINGLE_PROP'
-    control.targets[0].id=rig
-    control.targets[0].data_path='["合睑贴合"]'
-    obj.data.update()
-    bpy.context.view_layer.update()
-    error=float(np.linalg.norm(posed()-np.asarray(target.vertices),axis=1).max())
-    obj['合睑曲面拟合最大误差米']=error
-    assert error<.00001,'睑缘合睑曲面拟合误差过大：'+str(error)
-    print('睑缘闭眼曲面拟合最大误差米：'+str(error),flush=True)
+    closure_shape(obj,target,rig,graph)
+    closure_shape(lashes,lash_surface(closed_paths),rig,graph)
     rig.animation_data_clear()
     rig['合睑贴合']=0.
     for bone in rig.pose.bones:

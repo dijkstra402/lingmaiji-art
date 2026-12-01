@@ -36,7 +36,8 @@ target.mkdir(parents=True)
 for name in [asset+'.fbx','materials.json']:
     shutil.copy2(source/name,target/name)
 shutil.copytree(source/'textures',target/'textures')
-shutil.copy2(ROOT/'unity/Editor/LingMaiJiImport.cs',project/'Assets/Editor')
+for name in ['LingMaiJiImport.cs','LingMaiJiBlinkNormals.cs']:
+    shutil.copy2(ROOT/'unity/Editor'/name,project/'Assets/Editor')
 shutil.copy2(ROOT/'tests/unity'/(checker+'.cs'),project/'Assets/Editor')
 preview=ROOT/'preview'
 preview.mkdir(exist_ok=True)
