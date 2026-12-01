@@ -185,6 +185,17 @@ Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `un
 
 实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校，其余十四位神灵尚需制作。
 
+## 仙府青瓷盖碗
+
+`assets/灵脉纪_青瓷盖碗.blend` 可编辑莲瓣碗、盏托、钮盖、茶汤与茶叶。游戏文件为 `assets/runtime/environment/SM_CeladonGaiwan.glb`。盖子的局部原点位于盖钮下方，可以单独提起。空碗摆设可以隐藏茶汤和三片茶叶。釉色与缠枝莲纹内嵌于游戏文件。茶汤使用标准 glTF 透射、折射率和体积扩展，具体折光外观取决于游戏渲染器对这些扩展的支持。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_gaiwan.py -- --render
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_gaiwan.py
+```
+
+合盖与揭盖近景均从重新导入的游戏文件渲染。验收报告见 `docs/青瓷盖碗检查.json`。
+
 ## 完整范围
 
 四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。
