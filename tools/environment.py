@@ -1,10 +1,10 @@
 """青云境和竹海共用的建筑构件、实面植被与器物。"""
 import math
-import random
 
 from geometry import Surface, box, collection, ellipsoid, tube, vertical_profile
 from architecture import make_architecture_materials, roof
 from natural_rocks import bake_rocks,make_rock_material,stone
+from foliage import bamboo,broad_tree,grass,make_plant_materials,shrub
 
 
 def beam(name,a,b,width,mats,c,material='wood'):
@@ -19,69 +19,10 @@ def pillar(c,mats,x,y,z=0,height=2.8):
         box('斗拱纵栱',(x,y,z+dz+.075),(.19,.42,.08),mats['wood'],c,.022)
 
 
-def leaf(surface,start,end,width):
-    sx,sy,sz=start
-    dx,dy,dz=[b-a for a,b in zip(start,end)]
-    length=math.hypot(dx,dy)
-    ux,uy=(-dy/length,dx/length) if length else (1,0)
-    base=len(surface.vertices)
-    for j in range(7):
-        t=j/6
-        spread=width*math.sin(math.pi*t)**.8/2+.0001
-        for k in [-1,0,1]:
-            surface.vertex((sx+dx*t+k*ux*spread,sy+dy*t+k*uy*spread,
-                            sz+dz*t+.035*math.sin(math.pi*t)+(.008 if k==0 else 0)),{},((k+1)/2,t))
-    surface.faces.extend((base+j*3+k,base+j*3+k+1,base+(j+1)*3+k+1,base+(j+1)*3+k) for j in range(6) for k in range(2))
-
-
-def bamboo(c,mats,seed,stems=5,height=3.2):
-    rng=random.Random(seed)
-    foliage=Surface()
-    for index in range(stems):
-        x,y=rng.uniform(-.48,.48),rng.uniform(-.38,.38)
-        h=height*rng.uniform(.75,1.1)
-        leanx,leany=rng.uniform(-.28,.28),rng.uniform(-.25,.25)
-        count=int(h/.30)
-        points=[(x+leanx*j/count,y+leany*j/count,h*j/count) for j in range(count+1)]
-        tube('竹竿',points,[.035*(1-.45*j/count) for j in range(count+1)],mats['bamboo'],c,segments=12)
-        for j in range(1,count):
-            px,py,pz=points[j]
-            r=.036*(1-.45*j/count)
-            vertical_profile('竹节',[(pz-.008,r*1.2,r*1.2,px,py),(pz+.008,r*1.2,r*1.2,px,py)],mats['bamboo_joint'],c,segments=12)
-            if j<count//3:
-                continue
-            angle=rng.uniform(0,math.tau)
-            end=(px+math.cos(angle)*.58,py+math.sin(angle)*.58,pz+.25)
-            beam('竹枝',(px,py,pz),end,.007,mats,c,'bamboo')
-            for k in range(7):
-                t=.25+k*.10
-                start=(px+(end[0]-px)*t,py+(end[1]-py)*t,pz+(end[2]-pz)*t)
-                a=angle+(-1 if k%2 else 1)*.75
-                leaf(foliage,start,(start[0]+math.cos(a)*.29,start[1]+math.sin(a)*.29,start[2]-.07),.045)
-    foliage.build('竹叶_实面叶片',c,mats['leaf'])
-
-
-def broad_tree(c,mats):
-    tube('树干',[(0,0,0),(.05,0,.8),(-.03,0,1.6),(.12,0,2.4)],[.16,.13,.08,.025],mats['wood'],c,segments=16)
-    foliage=Surface()
-    rng=random.Random(20)
-    for j in range(9):
-        a=j*2.4
-        start=(0,0,1.1+j*.13)
-        end=(math.cos(a)*.95,math.sin(a)*.95,2.15+j*.08)
-        tube('树枝',[start,end],[.055,.008],mats['wood'],c,segments=10)
-        for k in range(55):
-            x=end[0]+rng.uniform(-.45,.45)
-            y=end[1]+rng.uniform(-.45,.45)
-            z=end[2]+rng.uniform(-.1,.4)
-            angle=rng.uniform(0,math.tau)
-            leaf(foliage,(x,y,z),(x+math.cos(angle)*.24,y+math.sin(angle)*.24,z+.04),.115)
-    foliage.build('树冠_实面叶片',c,mats['leaf_light'])
-
-
 def build_environment(parent,mats):
     make_architecture_materials(mats)
     make_rock_material(mats)
+    make_plant_materials(mats)
     entries={}
     def asset(key,label):
         c=collection(key,parent)
@@ -172,21 +113,9 @@ def build_environment(parent,mats):
     c=asset('SM_Tree','乔木')
     broad_tree(c,mats)
     c=asset('SM_Shrub','灌木')
-    foliage=Surface()
-    rng=random.Random(60)
-    for j in range(75):
-        x,y=rng.uniform(-.4,.4),rng.uniform(-.3,.3)
-        a=rng.uniform(0,math.tau)
-        z=rng.uniform(.05,.4)
-        leaf(foliage,(x,y,z),(x+.2*math.cos(a),y+.2*math.sin(a),z+.05),.10)
-    foliage.build('灌木叶簇',c,mats['leaf_light'])
+    shrub(c,mats)
     c=asset('SM_Grass','草簇')
-    foliage=Surface()
-    rng=random.Random(90)
-    for j in range(40):
-        x,y=rng.uniform(-.2,.2),rng.uniform(-.2,.2)
-        leaf(foliage,(x,y,0),(x+rng.uniform(-.15,.15),y+rng.uniform(-.15,.15),rng.uniform(.18,.38)),.028)
-    foliage.build('草叶',c,mats['leaf_light'])
+    grass(c,mats)
     c=asset('SM_Lantern','石灯')
     vertical_profile('石灯台座',[(0,.32,.32,0,0),(.12,.32,.32,0,0),(.18,.23,.23,0,0),(.63,.12,.12,0,0),(.71,.28,.28,0,0)],mats['stone_light'],c,segments=8)
     for x in [-.18,.18]:

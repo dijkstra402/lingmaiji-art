@@ -49,6 +49,22 @@ python3 tests/verify_export_selection.py
 
 继续手工编辑可直接选择这些独立网格；运行 `build_library.py` 会重建源文件，因此手工调整应先保存或回写制作参数。当前山石保留近景雕刻细节，运行时距离层级、碰撞代理与完整地形拼接仍需继续制作。
 
+## 青云草木
+
+草簇、灌木、两组竹丛和乔木使用独立叶型、闭合薄叶、叶柄与分级枝条。叶片保留尖端、曲率和中脉起伏，竹节并入秆体轮廓，竹梢逐渐收细。乔木主干与七根主枝通过原生 Skin 构造、体素重构与曲面整理形成连续网格，根颈扩展并以平面落地；侧枝从真实主枝表面接入。
+
+五类共用叶脉、木皮和竹青纤维三套底色与切线法线，共六张图片。叶脉图为 1024 像素，木皮与竹青为 512 像素；按 RGBA8 完整 mip 估算约 16 MiB，实际平台压缩由游戏导入设置决定。叶型与明暗变体复用图集分区，枝条环缝与端面分别整理 UV。叶片使用实体厚度，不依赖透明裁切。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_plants.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_environment.py -- --asset SM_Tree --view foliage
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_environment.py -- --asset SM_BambooA --view foliage
+```
+
+检查覆盖每片叶子的闭合、正体积、自交和图集范围，叶根须进入实际叶柄内部；草根须落地，乔木主枝须连续、闭合且无非邻面自交。另移动真实叶根制造悬空，再复位检查恢复。报告见 `docs/青云草木检查.json`，游戏文件另做 GLB 与 FBX 实际回读。
+
+当前保留近景制作密度，距离层级、碰撞与游戏风动仍待制作；独立草木模块不代表竹海或完整地图已经完成。所有细节可在源文件中继续编辑，运行制作脚本会按参数重建。
+
 ## 四体型连续人体
 
 `assets/灵脉纪_四体型.blend` 保存成男、成女、少年、少女四种独立比例。人体使用固定版本的 MakeHuman CC0 图形数据，配有面部、手指、脚趾和肢体分段骨骼；来源与完整许可见 [第三方资产来源](docs/第三方资产来源.md)。每个体型有 164 根骨骼、四影响蒙皮和八种基础动作。训练服、发髻、眉毛和指甲单独保留可编辑网格。模型仍在美术打磨阶段。

@@ -17,7 +17,7 @@ entries=[row for row in json.loads((ROOT/'catalogs/batch01.json').read_text())['
 parser=argparse.ArgumentParser()
 parser.add_argument('--asset',choices=[row['标识'] for row in entries],default='SM_Roof')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
-parser.add_argument('--view',choices=['full','front','eave','underside'],default='full')
+parser.add_argument('--view',choices=['full','front','eave','underside','foliage'],default='full')
 parser.add_argument('--normal-off',action='store_true',help='关闭图片法线，检查轮廓与着色伪影')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 path=ROOT/'assets/runtime/environment'/(args.asset+'.glb') if args.format=='glb' else ROOT/'exports/environment'/args.asset/(args.asset+'.fbx')
@@ -47,6 +47,12 @@ if args.view=='underside':
     points=[obj.matrix_world@v.co for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.name.startswith('青云木构_') for v in obj.data.vertices]
     if not points:
         parser.error('檐下近景适用于带青云椽檩的建筑。')
+if args.view=='foliage':
+    leaf_points=[obj.matrix_world@v.co for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.name.startswith('草木_闭合叶片') for v in obj.data.vertices]
+    if not leaf_points:
+        parser.error('枝叶近景适用于带闭合叶片的草木。')
+    anchor=max(leaf_points,key=lambda p:p.dot(Vector((1.4,-1.8,1.2))))
+    points=[p for p in points if (p-anchor).length<.32]
 low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
 high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))
 center=(low+high)/2
@@ -60,7 +66,7 @@ shader=material.node_tree.nodes.get('Principled BSDF')
 shader.inputs['Base Color'].default_value=(.055,.065,.065,1)
 shader.inputs['Roughness'].default_value=.9
 box('预览地面',(center.x,center.y,floor_z-.0205),(size*8,size*8,.04),material,scene.collection,.005)
-direction=Vector({'full':(1.4,-1.8,1.2),'front':(0,-1,.03),'eave':(1.8,-1.4,.7),'underside':(1.4,-1.8,-.5)}[args.view]).normalized()
+direction=Vector({'full':(1.4,-1.8,1.2),'front':(0,-1,.03),'eave':(1.8,-1.4,.7),'underside':(1.4,-1.8,-.5),'foliage':(1.4,-1.8,1.2)}[args.view]).normalized()
 camera('场景模块相机',center+direction*size*2,center,58)
 corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
 frame=scene.camera.data.view_frame(scene=scene)
