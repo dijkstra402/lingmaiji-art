@@ -157,7 +157,7 @@ def prepare_runtime(c,rig):
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
                 modifier.use_collapse_triangulate=True
-                if c.name in ['GOD_ZM','GOD_TD','GOD_ZR'] and source.name.startswith(('神将盔_赤缨纤穗','神将盔_护翎脉纹_','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线','行脚物_布帽六瓣缝','行脚物_葫芦盘绳','山枣杖_握区止滑麻缠','火祭衣_裙边_','火祭衣_焰绣_','火祭衣_前斜帛_缉边','火祭衣_背斜帛_缉边','火祭饰_护臂焰铭.','火祭饰_项珠绳')):
+                if c.name in ['GOD_ZM','GOD_TD','GOD_ZR'] and source.name.startswith(('神将盔_赤缨纤穗','神将盔_护翎脉纹_','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线','行脚物_布帽六瓣缝','行脚物_葫芦盘绳','山枣杖_握区止滑麻缠','火祭衣_裙边_','火祭衣_焰绣_','火祭衣_前斜帛_缉边','火祭衣_背斜帛_缉边','火祭饰_项珠绳')):
                     # 极细端环不能塌缩；沿小转角合并以保留纤维和包边截面。
                     modifier.decimate_type='DISSOLVE'
                     modifier.angle_limit=.15 if level==1 else .3

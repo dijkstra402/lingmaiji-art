@@ -11,6 +11,7 @@ from earthgod_costume import fit_weave_pitch,lined_panel
 from geometry import Surface,stroke
 from human_topology import bind_surface,normalized,surface_projector
 from zhurong_crown import make_crown
+from zhurong_bracer import forge_copper,make_bracers
 from zhurong_drape import COLS,ROWS,SHOULDER_ROWS,fit_sash,sash_pattern
 
 
@@ -39,6 +40,7 @@ def materials():
         mat=bpy.data.materials[source_name].copy()
         mat.name='祝融_'+name
         result[name]=mat
+    forge_copper(result['赤铜'])
     mat=bpy.data.materials.new('祝融_丹髓')
     mat.use_nodes=True
     shader=mat.node_tree.nodes.get('Principled BSDF')
@@ -255,37 +257,7 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
 
 
 def ornaments(c,rig,mats,project,skin):
-    for side in ['L','R']:
-        elbow=rig.data.bones['lowerarm01.'+side].head_local
-        wrist=rig.data.bones['wrist.'+side].head_local
-        axis=(wrist-elbow).normalized()
-        u=axis.cross(Vector((0,1,0))).normalized()
-        v=axis.cross(u).normalized()
-        surface=Surface()
-        samples=[]
-        for j in range(13):
-            t=.52+.34*j/12
-            center=elbow.lerp(wrist,t)
-            ring=[]
-            for i in range(64):
-                a=math.tau*i/64
-                p,n,_,_=skin.ray_cast(center,u*math.cos(a)+v*math.sin(a),.15)
-                point=p+n*(.005+.0008*math.sin(j*math.pi/12))
-                ring.append(point)
-                surface.vertex(point,{'lowerarm02.'+side:1},(i/64*3,j/12))
-            samples.append(ring)
-        surface.faces=[(j*64+i,j*64+(i+1)%64,(j+1)*64+(i+1)%64,(j+1)*64+i) for j in range(12) for i in range(64)]
-        obj=surface.build('火祭饰_铜护臂.'+side,c,mats['赤铜'],rig)
-        thin_shell(obj,.0022)
-        veins=Surface()
-        for k in range(8):
-            points=[]
-            for j in range(13):
-                col=(k*8+round(2*math.sin(j*math.pi/12)))%64
-                radial=(samples[j][col]-elbow.lerp(wrist,.52+.34*j/12)).normalized()
-                points.append(samples[j][col]+radial*.0005)
-            stroke(veins,points,.00045,lambda j:{'lowerarm02.'+side:1},6)
-        veins.build('火祭饰_护臂焰铭.'+side,c,mats['鎏线'],rig)
+    make_bracers(c,rig,mats,skin)
 
     make_crown(c,rig,mats,skin)
 
