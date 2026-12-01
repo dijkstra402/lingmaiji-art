@@ -21,6 +21,18 @@
 
 运行 `tests/verify_export.py` 实际回读全部 GLB；增加 `-- --format fbx` 回读二十六项场景 FBX。检查独立部件、源文件尺寸、UV、材质、法线与三角面。运行 `tools/render_environment.py -- --asset SM_Roof` 从实际 GLB 静音预览，增加 `--format fbx` 改看 FBX；缺文件时先明确报错，重新导出后可恢复。
 
+## 青云建筑屋面
+
+首批源文件中的屋顶、山门、亭子和石灯使用分片板瓦、筒瓦、圆瓦当、滴水、卷云脊饰及檐下椽檩。陶瓦与老木共用四张 512 像素底色和切线法线图片，保留可编辑的独立构件；木构按望板、椽、檩和博缝板合并，避免逐根木条生成独立对象。石灯屋顶按自身宽度调整高度和铺瓦密度，总高约 1.33 米。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_architecture.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_environment.py -- --view eave
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/render_environment.py -- --asset SM_Pavilion --view underside
+```
+
+板瓦、筒瓦、滴水和瓦当检查闭合拓扑、正向体积与完整表面自交，另检查小比例边界和可导出材质。搭接区域使用相同采样和固定对角线，不能随意改回独立非平面四边形，以免薄层穿插。源文件与游戏文件的最新检查见 `docs/青云建筑检查.json`。当前屋顶、山门、亭子、石灯分别约 17.0、8.9、21.1、3.9 万三角面，仍需距离层级及游戏场景性能调校；木构、柱础与整院搭建也继续保留待打磨状态。
+
 ## 四体型连续人体
 
 `assets/灵脉纪_四体型.blend` 保存成男、成女、少年、少女四种独立比例。人体使用固定版本的 MakeHuman CC0 图形数据，配有面部、手指、脚趾和肢体分段骨骼；来源与完整许可见 [第三方资产来源](docs/第三方资产来源.md)。每个体型有 164 根骨骼、四影响蒙皮和八种基础动作。训练服、发髻、眉毛和指甲单独保留可编辑网格。模型仍在美术打磨阶段。

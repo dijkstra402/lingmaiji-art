@@ -3,6 +3,7 @@ import math
 import random
 
 from geometry import Surface, box, collection, ellipsoid, tube, vertical_profile
+from architecture import make_architecture_materials, roof
 
 
 def beam(name,a,b,width,mats,c,material='wood'):
@@ -31,36 +32,6 @@ def stone(name,c,mats,size=(1.4,1.0,1.1),center=(0,0,0),seed=1):
         if polygon.center.z>center[2]+size[2]*.65 and polygon.normal.z>.25:
             polygon.material_index=1
     return obj
-
-
-def roof(c,mats,z=2.8,width=3.8,depth=3.1):
-    def height(x,y):
-        t=abs(x)/(width/2)
-        return z+.85*(1-t)**1.15+.18*t**6+.10*(abs(y)/(depth/2))**5*t**3
-    surface=Surface()
-    nx,ny=24,20
-    for j in range(ny+1):
-        y=-depth/2+depth*j/ny
-        for i in range(nx+1):
-            x=-width/2+width*i/nx
-            surface.vertex((x,y,height(x,y)),{},(i/nx,j/ny))
-    surface.faces=[(j*(nx+1)+i,j*(nx+1)+i+1,(j+1)*(nx+1)+i+1,(j+1)*(nx+1)+i) for j in range(ny) for i in range(nx)]
-    obj=surface.build('歇山瓦面',c,mats['roof'])
-    mod=obj.modifiers.new('瓦面厚度','SOLIDIFY')
-    mod.thickness=.055
-    for j in range(ny+1):
-        y=-depth/2+depth*j/ny
-        for side in [-1,1]:
-            points=[(side*width/2*k/12,y,height(side*width/2*k/12,y)+.025) for k in range(13)]
-            tube('筒瓦垄',points,[.033]*13,mats['roof'],c,segments=8)
-    for y in [-depth/2,depth/2]:
-        pts=[(-width/2+width*k/24,y,height(-width/2+width*k/24,y)-.025) for k in range(25)]
-        tube('翘檐封边',pts,[.055]*25,mats['wood'],c,segments=10)
-    tube('正脊',[(0,-depth/2-.06,z+.91),(0,0,z+.91),(0,depth/2+.06,z+.91)],[.060]*3,mats['stone_light'],c,segments=12)
-    for side in [-1,1]:
-        tube('鸱吻卷尾',[(0,side*(depth/2-.12),z+.90),(0,side*(depth/2+.07),z+1.01),
-                         (0,side*(depth/2+.12),z+1.17),(0,side*(depth/2+.02),z+1.21)],
-             [.075,.056,.034,.01],mats['stone_light'],c,segments=12)
 
 
 def pillar(c,mats,x,y,z=0,height=2.8):
@@ -132,6 +103,7 @@ def broad_tree(c,mats):
 
 
 def build_environment(parent,mats):
+    make_architecture_materials(mats)
     entries={}
     def asset(key,label):
         c=collection(key,parent)

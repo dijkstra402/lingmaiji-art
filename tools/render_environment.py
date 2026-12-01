@@ -17,6 +17,7 @@ entries=[row for row in json.loads((ROOT/'catalogs/batch01.json').read_text())['
 parser=argparse.ArgumentParser()
 parser.add_argument('--asset',choices=[row['标识'] for row in entries],default='SM_Roof')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
+parser.add_argument('--view',choices=['full','eave','underside'],default='full')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 path=ROOT/'assets/runtime/environment'/(args.asset+'.glb') if args.format=='glb' else ROOT/'exports/environment'/args.asset/(args.asset+'.fbx')
 if not path.is_file():
@@ -28,6 +29,18 @@ if args.format=='fbx':
     bpy.ops.import_scene.fbx(filepath=str(path))
 bpy.context.view_layer.update()
 points=[obj.matrix_world@v.co for obj in bpy.context.scene.objects if obj.type=='MESH' for v in obj.data.vertices]
+floor_z=min(p.z for p in points)
+if args.view=='eave':
+    points=[obj.matrix_world@v.co for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.name.startswith('青云檐端_') for v in obj.data.vertices]
+    if not points:
+        parser.error('檐口近景适用于带青云分片瓦的建筑。')
+    max_x=max(p.x for p in points)
+    min_y=min(p.y for p in points)
+    points=[p for p in points if p.x>max_x-.08 and p.y<min_y+.65]
+if args.view=='underside':
+    points=[obj.matrix_world@v.co for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.name.startswith('青云木构_') for v in obj.data.vertices]
+    if not points:
+        parser.error('檐下近景适用于带青云椽檩的建筑。')
 low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
 high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))
 center=(low+high)/2
@@ -40,8 +53,8 @@ material.use_nodes=True
 shader=material.node_tree.nodes.get('Principled BSDF')
 shader.inputs['Base Color'].default_value=(.055,.065,.065,1)
 shader.inputs['Roughness'].default_value=.9
-box('预览地面',(center.x,center.y,low.z-.0205),(size*4,size*4,.04),material,scene.collection,.005)
-direction=Vector((1.4,-1.8,1.2)).normalized()
+box('预览地面',(center.x,center.y,floor_z-.0205),(size*8,size*8,.04),material,scene.collection,.005)
+direction=Vector((1.8,-1.4,.7) if args.view=='eave' else (1.4,-1.8,-.5) if args.view=='underside' else (1.4,-1.8,1.2)).normalized()
 camera('场景模块相机',center+direction*size*2,center,58)
 corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
 frame=scene.camera.data.view_frame(scene=scene)
@@ -60,6 +73,6 @@ for name,direction,power,color in [('场景主光',(-1.2,-1.4,1.8),100,(1,.88,.7
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)
-scene.render.filepath=str(ROOT/'preview'/('environment-'+args.asset+'-'+args.format+'.jpg'))
+scene.render.filepath=str(ROOT/'preview'/('environment-'+args.asset+'-'+args.format+('' if args.view=='full' else '-'+args.view)+'.jpg'))
 bpy.ops.render.render(write_still=True)
 print('场景游戏文件静音预览已生成：'+args.asset+'。')
