@@ -209,6 +209,8 @@ python3 tools/preview_unity.py --asset earthgod
 
 斜帛以连续前、肩、后中面进行原生Cloth离线塑形，再拆成65×17、25×17、65×17的双层可编辑裁片；腰口渐收，缉边贴合实际衣褶。连续权重整理后两层共用四影响蒙皮，原生三角化在变形前固定薄层分面。普通重建严格重放压缩塑形数据，不保留实时布料或物理缓存；改变裁片后用 `tools/build_zhurong.py -- --sculpt` 重新求解。
 
+祝融的头发保留两张既有1024×512图集，重梳64束低起伏发片、320根渐细发际丝与双侧共八束鬓发；盘髻底部按实际头皮整理，保持原骨架与材质。`tests/verify_zhurong_hair.py` 检查真实根梢尺寸、图集与UV损坏后的拒绝及恢复、底发边缘覆盖和两种源蒙皮；加 `-- --format glb` 或 `-- --format fbx` 回读三级完整头发，检查穿肤和动作复位。
+
 七焰冠采用1.1毫米薄壁与真实镂空，金丝在焰尖前收口，额心丹焰保留刻面石体和闭合镶口；十二枚鎏钉贴合冠箍外表面。五件冠饰共用原有头骨和材质，三档距离模型均检查通孔、闭合结构及转头复位。源和实际游戏近景可用 `tools/render_guardian.py -- --asset zhurong --view crown`，游戏文件加 `--format glb`。
 
 在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
@@ -219,6 +221,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_crown.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hair.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_eyes.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx

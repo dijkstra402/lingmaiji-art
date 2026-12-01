@@ -16,10 +16,10 @@ from build_library import camera,light,scene_settings
 from geometry import Surface,collection
 from guardian_tailoring import bake_shoulders
 from guardian_eyelids import normalize_blink_control
-from human_topology import bind_surface
 from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows
 from zhurong_eyes import add_waterline,refine_eyes
+from zhurong_hair import refine_hair
 
 
 def prepare():
@@ -65,11 +65,6 @@ def prepare():
         for modifier in obj.modifiers:
             if modifier.type=='ARMATURE':
                 modifier.object=rig
-    image=bpy.data.images['墨发_顺向底色']
-    pixels=np.array(image.pixels[:],dtype=np.float32).reshape(-1,4)
-    pixels[:,:3]*=.65
-    image.pixels.foreach_set(pixels.ravel())
-    image.pack()
     for action in list(bpy.data.actions):
         if not action.name.startswith('GOD_ZM_Rig_'):
             continue
@@ -277,11 +272,7 @@ def main(sculpt=False):
     donor,project,skin,points,rows=reference(body,rig)
     add_waterline(c,rig,donor,project,skin)
     refine_brows(c,rig,skin,project)
-    for obj in c.objects:
-        if not obj.name.startswith(('分层束发_底发_','分层束发_梳理发束_','分层束发_鬓发_','分层束发_发际细丝_')):
-            continue
-        obj.vertex_groups.clear()
-        bind_surface(obj,project)
+    refine_hair(c,rig,donor,skin,project)
     costume(c,rig,mats,project,skin,points,rows,sculpt)
     ornaments(c,rig,mats,project,skin)
     anchors(rig,skin)
