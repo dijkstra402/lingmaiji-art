@@ -1,4 +1,5 @@
 """在精修连续人体上制作镇脉神将，正常与觉醒共用身体和骨架。"""
+import argparse
 import json
 import math
 import sys
@@ -17,6 +18,7 @@ from emei_hands import grip_rotations
 from emei_weapon import attach_sword,weapon_matrix
 from geometry import box,collection
 from guardian_armor import build_armor,build_awakening,build_halberd,build_helmet,make_materials
+from guardian_tailoring import bake_shoulders,tailor
 
 
 def god_actions(rig,scene):
@@ -85,6 +87,9 @@ def god_actions(rig,scene):
 
 
 def main():
+    parser=argparse.ArgumentParser(description='制作镇脉神将可编辑源文件')
+    parser.add_argument('--sculpt-cloth',action='store_true',help='重新求解并固化连续武服衣褶')
+    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     scene=bpy.context.scene
@@ -132,6 +137,8 @@ def main():
         texture.image=image
         fabrics[name]=material
     mats['plume']=fabrics['峨嵋_月白绢']
+    mats['cloth']=fabrics['峨嵋_月白绢']
+    mats['lining']=fabrics['峨嵋_墨青内衫']
     for obj in c.objects:
         if obj.type!='MESH':
             continue
@@ -155,6 +162,7 @@ def main():
     evaluated.to_mesh_clear()
     mask.show_viewport=True
     bpy.context.view_layer.update()
+    tailor(c,rig,mats,skin,args.sculpt_cloth)
     build_armor(c,rig,mats,skin)
     build_helmet(c,rig,mats,skin)
     weapon=build_halberd(library,mats)
@@ -168,6 +176,7 @@ def main():
         action.name=rig.name+'_'+action.name.rsplit('_',1)[1]
         action.use_fake_user=True
     god_actions(rig,scene)
+    bake_shoulders(rig,scene)
     display=collection('镇脉神将_展示')
     box('神将展示台',(0,0,-.05),(8,8,.08),mats['lacquer'],display,.015)
     instance(c,(0,0,0),target=display)
@@ -212,7 +221,7 @@ def main():
     output=ROOT/'assets/灵脉纪_镇脉神将.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(output),compress=True)
     catalog={'标识':c.name,'名称':c['名称'],'属性':'土','阵营':'守脉盟','获取':'守脉盟战阶12',
-             '人体基底':'精修连续成男人体与既有内衫、袖筒、云履','骨骼数':len(rig.data.bones),
+             '人体基底':'精修连续成男人体、连续武服与既有云履','骨骼数':len(rig.data.bones),
              '基础网格数':len([o for o in c.objects if o.type=='MESH']),'觉醒附加网格数':len(awakening.objects),
              '觉醒':'八方镇脉神环、八方镇印','神技动作':['破阵','军魂','守关'],
              '武器':weapon.name,'状态':'待近景与动作美术验收'}

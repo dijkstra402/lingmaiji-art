@@ -91,7 +91,7 @@ def prepare_runtime(c,rig):
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
                 modifier.use_collapse_triangulate=True
-                if c.name=='GOD_ZM' and source.name.startswith(('神将盔_赤缨纤穗','神将甲_裙甲压线包边','守脉袍_袖口缉线.')):
+                if c.name=='GOD_ZM' and source.name.startswith(('神将盔_赤缨纤穗','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线')):
                     # 极细端环不能塌缩；沿小转角合并以保留纤维和包边截面。
                     modifier.decimate_type='DISSOLVE'
                     modifier.angle_limit=.15 if level==1 else .3

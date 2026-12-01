@@ -21,7 +21,7 @@ c=bpy.data.collections['GOD_ZM']
 rig=next(o for o in c.objects if o.type=='ARMATURE')
 meshes=[o for o in c.objects if o.type=='MESH']
 awakening=bpy.data.collections['GOD_ZM_AWK']
-assert len(rig.data.bones)==207,'神将缺少完整面部、手指或二十处腰甲铰链'
+assert len(rig.data.bones)==209,'神将缺少完整面部、手指、两处武服肩部支撑或二十处腰甲铰链'
 assert len(awakening.objects)==3 and not any(o.type=='ARMATURE' for o in awakening.objects),'觉醒应只增加神环和镇印，不复制人体或骨架'
 assert len([a for a in bpy.data.actions if a.name.startswith(rig.name+'_')])==14,'缺少基础、表情或三种独立神技动作'
 assert len([o for o in meshes if o.name.startswith('神将甲_鱼鳞裙甲_')])==80,'四面四行五列的裙甲没有完整生成'

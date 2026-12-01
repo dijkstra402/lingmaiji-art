@@ -108,7 +108,23 @@ def build_armor(c,rig,mats,skin):
     mesh=evaluated.to_mesh()
     mesh.calc_loop_triangles()
     coat_tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles],all_triangles=True)
+    vertices=[v.co.copy() for v in mesh.vertices]
+    triangles=[tuple(t.vertices) for t in mesh.loop_triangles]
     evaluated.to_mesh_clear()
+    body=next(o for o in c.objects if o.name.startswith('连续人体_'))
+    mask=next(m for m in body.modifiers if m.type=='MASK')
+    mask.show_viewport=False
+    bpy.context.view_layer.update()
+    evaluated=body.evaluated_get(graph)
+    mesh=evaluated.to_mesh()
+    mesh.calc_loop_triangles()
+    base=len(vertices)
+    vertices.extend(v.co.copy() for v in mesh.vertices)
+    triangles.extend(tuple(base+i for i in t.vertices) for t in mesh.loop_triangles)
+    envelope=BVHTree.FromPolygons(vertices,triangles,all_triangles=True)
+    evaluated.to_mesh_clear()
+    mask.show_viewport=True
+    bpy.context.view_layer.update()
     for side,sign in [('L',1),('R',-1)]:
         shoulder=rig.data.bones['upperarm01.'+side].head_local
         elbow=rig.data.bones['lowerarm01.'+side].head_local
@@ -116,12 +132,6 @@ def build_armor(c,rig,mats,skin):
         up=Vector((sign*.7,0,.7))
         up=(up-axis*up.dot(axis)).normalized()
         front=axis.cross(up).normalized()
-        sleeve=next(o for o in c.objects if o.name=='守脉袍_宽袖.'+side)
-        evaluated=sleeve.evaluated_get(graph)
-        mesh=evaluated.to_mesh()
-        mesh.calc_loop_triangles()
-        sleeve_tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[tuple(t.vertices) for t in mesh.loop_triangles],all_triangles=True)
-        evaluated.to_mesh_clear()
         for layer in range(3):
             surface=Surface()
             trim=Surface()
@@ -133,15 +143,31 @@ def build_armor(c,rig,mats,skin):
                     ripple=.002*math.sin(k/32*math.pi)*math.sin(j/6*math.pi)
                     direction=up*math.cos(a)+front*math.sin(a)
                     origin=shoulder+axis*d
-                    cloth,_,_,_=sleeve_tree.ray_cast(origin,direction,.4)
-                    flesh,_,_,_=skin.ray_cast(origin,direction,.4)
-                    p=max([cloth,flesh],key=lambda hit:(hit-origin).length)
+                    p,_,_,_=envelope.ray_cast(origin+direction*.4,-direction,.4)
                     p+=direction*(.016+layer*.002+ripple+.015*math.exp(-(d/.065)**2))
                     surface.vertex(p,{'upperarm01.'+side:1},(k/32*2,j/6))
             surface.faces=[(j*33+k,j*33+k+1,(j+1)*33+k+1,(j+1)*33+k) for j in range(6) for k in range(32)]
+            if layer==0:
+                dome=Surface()
+                pole=shoulder-axis*.015
+                delta=up*.08
+                dome.vertex(pole+delta,{'upperarm01.'+side:1},(1,-.5))
+                for j in range(1,5):
+                    phi=j/5*math.pi/2
+                    for k in range(33):
+                        p=shoulder+axis*(.015-.03*math.cos(phi))+(Vector(surface.vertices[k])-shoulder-axis*.015)*math.sin(phi)+delta*(1-math.sin(phi))
+                        dome.vertex(p,{'upperarm01.'+side:1},(k/32*2,(j/5-1)*.5))
+                base=len(dome.vertices)
+                dome.faces=[(0,1+k+1,1+k) for k in range(32)]
+                dome.faces.extend((1+j*33+k,1+j*33+k+1,1+(j+1)*33+k+1,1+(j+1)*33+k) for j in range(4) for k in range(32))
+                dome.vertices.extend(surface.vertices)
+                dome.weights.extend(surface.weights)
+                dome.uvs.extend(surface.uvs)
+                dome.faces.extend(tuple(i+base for i in face) for face in surface.faces)
+                surface=dome
             obj=plate(surface,'神将甲_叠片肩甲_'+side+'_'+str(layer),c,rig,mats['bronze'])
             obj['绑定关节']='upperarm01.'+side
-            edge=[Vector(surface.vertices[6*33+k])+(up*math.cos(-1.3+k/32*2.6)+front*math.sin(-1.3+k/32*2.6))*.0015 for k in range(33)]
+            edge=[Vector(surface.vertices[-33+k])+(up*math.cos(-1.3+k/32*2.6)+front*math.sin(-1.3+k/32*2.6))*.0015 for k in range(33)]
             stroke(trim,edge,.0018,lambda j:{'upperarm01.'+side:1},8)
             for k in [3,10,16,22,29]:
                 studs(bolts,edge[k],.003,{'upperarm01.'+side:1})

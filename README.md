@@ -149,15 +149,20 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 
 ## 镇脉神将
 
-`assets/灵脉纪_镇脉神将.blend` 保存土系守脉盟神灵、独立镇关长戟和觉醒附加外观。复用精修连续成男人体、内衫、袖筒与云履，外层重新制作玄漆胸背甲、腹部札片、八十片裙甲、三叠肩甲、胫甲、兜鍪护翎和赤缨。胸肩根据实际衣面与完整皮肤拟合，盔壳根据头部凸包拟合，腿部截面按骨骼权重筛选，不能混入同高度的手部顶点。
+`assets/灵脉纪_镇脉神将.blend` 保存土系守脉盟神灵、独立镇关长戟和觉醒附加外观。复用精修连续成男人体、内衫与云履，重新缝合连续武服，外层制作玄漆胸背甲、腹部札片、八十片裙甲、三叠肩甲、胫甲、兜鍪护翎和赤缨。胸肩根据实际衣面与完整皮肤拟合，盔壳根据头部凸包拟合，腿部截面按骨骼权重筛选，不能混入同高度的手部顶点。
 
 近景保留胸盔如意云纹、甲缘包金、裙甲压线、铆接、四条盔脊、护翎脉纹与七十二束实体赤缨；胫甲具有起伏中脊，月牙刃使用连续曲线轮廓。赤缨、细裙甲包边与袖口缉线在距离模型中使用原生有限平面简化，保留截面，避免常规塌缩产生回读零法线。材质与图片在各距离层级复用。
 
-骨架共 207 根关节，包含二十处腰甲铰链。每片首排札甲以上缘为支点，使用 Blender 原生旋转复制与角度限制，只随同侧腿向体外开启；前后甲片分别响应，保持刚性与腰口连接。三种独立神技演示为破阵、军魂、守关，连同八种基础动作及三种面部表情共十四段。动作演示不包含游戏中的伤害、护盾或服务器规则。
+骨架共 209 根关节，包含两根武服肩部支撑与二十处腰甲铰链。每片首排札甲以上缘为支点，使用 Blender 原生旋转复制与角度限制，只随同侧腿向体外开启；前后甲片分别响应，保持刚性与腰口连接。三种独立神技演示为破阵、军魂、守关，连同八种基础动作及三种面部表情共十四段。动作演示不包含游戏中的伤害、护盾或服务器规则。
+
+武服以原生精确布尔连接衣身和双袖，清除短边后以固定种子的 QuadriFlow 重布为连续四边面，保留领、腰和双袖口。原生 Cloth 离线塑形四十八帧，仅保留压缩坐标与校验值；肩颈和肘部另留渐进活动松量，圆领与缉线重新贴合。颈侧、腋下和肘部单独整理权重，两根辅助肩骨在前摆时渐进支撑衣料，十四段动作均保存实际关键帧。源文件和游戏文件都不需要运行时 Cloth。
+
+原始裁片变化后使用 `tools/build_guardian.py -- --sculpt-cloth` 重新生成塑形；正常重建会严格校验 `assets/sculpts/镇脉武服塑形.npz` 的基型与结果，拒绝损坏或不匹配的数据。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/build_guardian.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_tailoring.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_clearance.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_guardian.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_exports.py
