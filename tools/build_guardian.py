@@ -18,6 +18,7 @@ from emei_hands import grip_rotations
 from emei_weapon import attach_sword,weapon_matrix
 from geometry import box,collection
 from guardian_armor import build_armor,build_awakening,build_halberd,build_helmet,make_materials
+from guardian_face import bake_blink,refine_face
 from guardian_tailoring import bake_shoulders,tailor
 
 
@@ -163,6 +164,7 @@ def main():
     mask.show_viewport=True
     bpy.context.view_layer.update()
     tailor(c,rig,mats,skin,args.sculpt_cloth)
+    skin=refine_face(c,rig)
     build_armor(c,rig,mats,skin)
     build_helmet(c,rig,mats,skin)
     weapon=build_halberd(library,mats)
@@ -176,6 +178,7 @@ def main():
         action.name=rig.name+'_'+action.name.rsplit('_',1)[1]
         action.use_fake_user=True
     god_actions(rig,scene)
+    bake_blink(rig,scene)
     bake_shoulders(rig,scene)
     display=collection('镇脉神将_展示')
     box('神将展示台',(0,0,-.05),(8,8,.08),mats['lacquer'],display,.015)

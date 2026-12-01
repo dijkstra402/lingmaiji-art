@@ -113,6 +113,14 @@ public static class VerifyGuardian
             }
         }
         Assert.IsTrue(hingeMovement > 5, "腰甲铰链约束没有烘焙到实际动作");
+        var eyelids = levels[0].bones.Where(b => b.name.StartsWith("orbicularis03.")).ToArray();
+        Assert.AreEqual(2, eyelids.Length, "缺少上眼睑实际关节");
+        var blink = clips.Single(c => c.name.Contains("眨眼"));
+        blink.SampleAnimation(instance, 0);
+        var lidStart = eyelids.Select(b => b.localPosition).ToArray();
+        blink.SampleAnimation(instance, blink.length * .5f);
+        var lidMovement = eyelids.Select((b, i) => Vector3.Distance(b.localPosition, lidStart[i])).ToArray();
+        Assert.IsTrue(lidMovement.All(d => Mathf.Abs(d - .007f) < .00005f), "眨眼上睑回收没有保留到实际动作");
         clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
         var camera = new GameObject("神将静音预览相机").AddComponent<Camera>();
         camera.clearFlags = CameraClearFlags.SolidColor;
@@ -136,7 +144,10 @@ public static class VerifyGuardian
         lod.ForceLOD(0);
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
         var emissionDifference = 0f;
-        for (var view = 0; view < 10; view++)
+        var skinDifference = 0f;
+        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/镇脉_皮肤.mat");
+        Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
+        for (var view = 0; view < 13; view++)
         {
             clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
             aura.gameObject.SetActive(view == 6);
@@ -159,9 +170,20 @@ public static class VerifyGuardian
                 camera.transform.position = new Vector3(-3, 2.9f, -6);
                 camera.transform.LookAt(new Vector3(0, 1.1f, 0));
             }
-            if (view >= 7)
+            if (view >= 7 && view <= 9)
             {
                 var clip = clips.Single(c => c.name.Contains(new[] { "破阵", "军魂", "守关" }[view - 7]));
+                clip.SampleAnimation(instance, clip.length * .5f);
+            }
+            if (view >= 10)
+            {
+                camera.transform.position = new Vector3(-.13f, 1.74f, .65f);
+                camera.transform.LookAt(new Vector3(0, 1.68f, 0));
+                camera.fieldOfView = 22;
+            }
+            if (view >= 11)
+            {
+                var clip = clips.Single(c => c.name.Contains(new[] { "眨眼", "微笑" }[view - 11]));
                 clip.SampleAnimation(instance, clip.length * .5f);
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
@@ -188,12 +210,23 @@ public static class VerifyGuardian
                 for (var i = 0; i < glowing.Length; i++)
                     glowing[i].SetColor("_EmissionColor", emission[i]);
             }
+            if (view == 10)
+            {
+                var strength = skin.GetFloat("_BumpScale");
+                skin.SetFloat("_BumpScale", 0);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                skinDifference = image.GetPixels().Select((c, i) => Mathf.Abs(c.r - pixels[i].r) + Mathf.Abs(c.g - pixels[i].g) + Mathf.Abs(c.b - pixels[i].b)).Average();
+                Assert.IsTrue(skinDifference > .000001f, "肤质法线没有参与实际面部着色");
+                skin.SetFloat("_BumpScale", strength);
+            }
             UnityEngine.Object.DestroyImmediate(image);
         }
         camera.targetTexture = null;
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(target);
-        File.WriteAllText(Path.Combine(output, "镇脉神将Unity检查.json"), "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"独立动作\": 14,\n  \"腰甲铰链\": 20,\n  \"预览视角\": 10,\n  \"发光像素差异\": " + emissionDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n");
+        File.WriteAllText(Path.Combine(output, "镇脉神将Unity检查.json"), "{\n  \"Unity版本\": \"" + Application.unityVersion + "\",\n  \"独立动作\": 14,\n  \"腰甲铰链\": 20,\n  \"预览视角\": 13,\n  \"眨眼上睑位移米\": " + lidMovement.Min().ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"发光像素差异\": " + emissionDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"肤质法线像素差异\": " + skinDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\n  \"静音\": true,\n  \"检查结果\": \"通过\"\n}\n");
         Debug.Log("镇脉神将本地 Unity 普通与觉醒、三级距离、实际骨骼动作和静音预览检查通过。");
     }
 }

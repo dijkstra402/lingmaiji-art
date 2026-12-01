@@ -153,6 +153,8 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 
 近景保留胸盔如意云纹、甲缘包金、裙甲压线、铆接、四条盔脊、护翎脉纹与七十二束实体赤缨；胫甲具有起伏中脊，月牙刃使用连续曲线轮廓。赤缨、细裙甲包边与袖口缉线在距离模型中使用原生有限平面简化，保留截面，避免常规塌缩产生回读零法线。材质与图片在各距离层级复用。
 
+头脸在原连续拓扑上细化眉骨、颧弓和下颌，重做剑眉与三片连续短须，沿用原有面部关节。眉须共用眉丝裁切材质，近景保留实体细丝。肤色保留原始 UV 与局部绘色，原生微肌理另烘焙为一张 2048 像素切线法线，源文件、GLB、FBX 和 Unity 共用；没有运行时程序凹凸依赖。
+
 骨架共 209 根关节，包含两根武服肩部支撑与二十处腰甲铰链。每片首排札甲以上缘为支点，使用 Blender 原生旋转复制与角度限制，只随同侧腿向体外开启；前后甲片分别响应，保持刚性与腰口连接。三种独立神技演示为破阵、军魂、守关，连同八种基础动作及三种面部表情共十四段。动作演示不包含游戏中的伤害、护盾或服务器规则。
 
 武服以原生精确布尔连接衣身和双袖，清除短边后以固定种子的 QuadriFlow 重布为连续四边面，保留领、腰和双袖口。原生 Cloth 离线塑形四十八帧，仅保留压缩坐标与校验值；肩颈和肘部另留渐进活动松量，圆领与缉线重新贴合。颈侧、腋下和肘部单独整理权重，两根辅助肩骨在前摆时渐进支撑衣料，十四段动作均保存实际关键帧。源文件和游戏文件都不需要运行时 Cloth。
@@ -162,6 +164,7 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/build_guardian.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian.py
+../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_face.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_tailoring.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tests/verify_guardian_clearance.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python tools/export_guardian.py
@@ -172,7 +175,9 @@ FBX、独立 PNG 和材质描述输出到 `exports/CHR_M01_EM01`，不重复提�
 
 Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `unity/Editor/LingMaiJiImport.cs` 后使用“灵脉纪/导入镇脉神将”。预制体默认关闭 `GOD_ZM_AWKFX`，启用该对象即可切换觉醒，身体与关节保持共用。`python3 tools/preview_unity.py --asset guardian` 在本机版本中执行静音检查，成功后删除一次性工程与缓存。
 
-`tools/render_guardian.py` 默认读取源文件静音预览；可选 `--format glb` 或 `--format fbx`，`--view` 支持正面 front、背面 back、头盔 face、胸甲 armor、持握 grip、独立长戟 weapon 和觉醒 awakening。使用 `--pose 破阵 --frame 13` 查看动作峰值。直接编辑使用“镇脉神将_编辑”和“镇关长戟_编辑”场景，正常与觉醒共用身体，不能将两者当作两个独立基础角色。
+`tools/render_guardian.py` 默认读取源文件静音预览；可选 `--format glb` 或 `--format fbx`，`--view` 支持正面 front、背面 back、头盔 face、面部 portrait、侧脸 profile、胸甲 armor、持握 grip、独立长戟 weapon 和觉醒 awakening。使用 `--pose 破阵 --frame 13` 查看动作峰值；面部近景可用 `--pose 眨眼`、`微笑` 或 `凝神`，加 `--skin-normal off` 对照关闭肤质法线的实际着色。直接编辑使用“镇脉神将_编辑”和“镇关长戟_编辑”场景，正常与觉醒共用身体，不能将两者当作两个独立基础角色。
+
+Blender 回读 FBX 时会自动连接重合端点，预览与检查脚本在编辑模式解除该锁定，让文件原有的眼睑位置曲线生效；父子层级和游戏文件保持原样。Unity 另直接验证实际位移。
 
 实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校，其余十四位神灵尚需制作。
 

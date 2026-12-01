@@ -58,8 +58,10 @@ def prepare_runtime(c,rig):
     scene.render.bake.margin=8
     bpy.ops.object.bake(type='DIFFUSE')
     material.node_tree.links.new(texture.outputs['Color'],shader.inputs['Base Color'])
+    normal_nodes=[link.from_node for link in shader.inputs['Normal'].links]
+    normal_images=[link.from_node for node in normal_nodes for link in node.inputs['Color'].links]
     for node in list(material.node_tree.nodes):
-        if node not in [texture,shader] and node.type!='OUTPUT_MATERIAL':
+        if node not in [texture,shader,*normal_nodes,*normal_images] and node.type!='OUTPUT_MATERIAL':
             material.node_tree.nodes.remove(node)
     material.name='剑修_皮肤'
     image.file_format='PNG'
@@ -73,7 +75,7 @@ def prepare_runtime(c,rig):
     for level in range(3):
         parts=[]
         for source in meshes:
-            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝')):
+            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝')):
                 continue
             if level==2 and source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹')):
                 continue
@@ -84,14 +86,14 @@ def prepare_runtime(c,rig):
             bpy.ops.object.select_all(action='DESELECT')
             obj.select_set(True)
             bpy.context.view_layer.objects.active=obj
-            protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色'))
+            protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色','神将须_毛簇卡片'))
             layered=source.name=='守脉袍_束腰' or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲'))
             ratio=.90 if level==2 and source.name.startswith('守脉袍_交领上衣') else .5 if level==2 and source.name=='守脉袍_束腰' else 1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
             if ratio<1 and len(obj.data.vertices)>64:
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
                 modifier.use_collapse_triangulate=True
-                if c.name=='GOD_ZM' and source.name.startswith(('神将盔_赤缨纤穗','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线')):
+                if c.name=='GOD_ZM' and source.name.startswith(('神将盔_赤缨纤穗','神将盔_护翎脉纹_','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线')):
                     # 极细端环不能塌缩；沿小转角合并以保留纤维和包边截面。
                     modifier.decimate_type='DISSOLVE'
                     modifier.angle_limit=.15 if level==1 else .3
@@ -120,6 +122,17 @@ def prepare_runtime(c,rig):
     for obj in meshes:
         bpy.data.objects.remove(obj,do_unlink=True)
     return levels
+
+
+def disconnect_fbx_bones(rig):
+    """释放原生回读按端点自动添加的连接锁定，保留 FBX 已有的位置曲线。"""
+    bpy.ops.object.select_all(action='DESELECT')
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active=rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for bone in rig.data.edit_bones:
+        bone.use_connect=False
+    bpy.ops.object.mode_set(mode='OBJECT')
 
 
 def write_fbx_materials(levels,out):

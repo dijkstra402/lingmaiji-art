@@ -11,11 +11,13 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from build_library import camera,light,scene_settings
 from geometry import box
+from runtime_emei import disconnect_fbx_bones
 
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
-parser.add_argument('--view',choices=['front','back','face','armor','grip','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查'],default='站立')
+parser.add_argument('--view',choices=['front','back','face','portrait','profile','armor','grip','weapon','awakening'],default='front')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神'],default='站立')
+parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 path=ROOT/'assets/灵脉纪_镇脉神将.blend' if args.format=='source' else ROOT/'assets/runtime/gods/GOD_ZM.glb' if args.format=='glb' else ROOT/'exports/GOD_ZM/GOD_ZM.fbx'
@@ -42,11 +44,16 @@ if args.format=='glb':
 if args.format=='fbx':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(path))
+    for rig in [o for o in bpy.context.scene.objects if o.type=='ARMATURE']:
+        disconnect_fbx_bones(rig)
     for obj in bpy.context.scene.objects:
         if obj.type!='MESH':
             continue
         obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name=='GOD_ZM_AWKFX' and args.view!='awakening')
 scene=bpy.context.scene
+if args.skin_normal=='off':
+    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤'])
+    material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')
     rig.animation_data_create()
@@ -62,15 +69,17 @@ points=[]
 for obj in scene.objects:
     if obj.type!='MESH' or obj.hide_render:
         continue
-    if args.view in ['face','armor'] and obj.name.startswith('镇关戟_'):
+    if args.view in ['face','portrait','profile','armor'] and obj.name.startswith('镇关戟_'):
         continue
     evaluated=obj.evaluated_get(graph)
     mesh=evaluated.to_mesh()
-    points.extend(obj.matrix_world@v.co for v in mesh.vertices if args.view not in ['face','armor'] or not any(obj.vertex_groups[g.group].name=='weapon_hand.R' and g.weight>.5 for g in v.groups))
+    points.extend(obj.matrix_world@v.co for v in mesh.vertices if args.view not in ['face','portrait','profile','armor'] or not any(obj.vertex_groups[g.group].name=='weapon_hand.R' and g.weight>.5 for g in v.groups))
     evaluated.to_mesh_clear()
 floor=min(p.z for p in points)
 if args.view=='face':
     points=[p for p in points if abs(p.x)<.25 and 1.57<p.z<2.17]
+if args.view in ['portrait','profile']:
+    points=[p for p in points if abs(p.x)<.14 and 1.57<p.z<1.76 and p.y<.02]
 if args.view=='armor':
     points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
 if args.view=='grip':
@@ -86,7 +95,7 @@ material.use_nodes=True
 material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.045,.05,.055,1)
 material.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.9
 box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
-direction=Vector((.65,2,.5) if args.view=='back' else (.65,-2,.5)).normalized()
+direction=Vector((.65,2,.5) if args.view=='back' else (2,-.65,.2) if args.view=='profile' else (.65,-2,.5)).normalized()
 camera('神将自动取景相机',center+direction*size*2,center,65)
 corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
 frame=scene.camera.data.view_frame(scene=scene)
@@ -105,6 +114,6 @@ for name,offset,power,color in [('神将预览主光',(-1.2,-1.5,1.7),105,(1,.88
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)
-scene.render.filepath=str(ROOT/'preview'/f'guardian-{args.format}-{args.view}-{args.pose}-{args.frame}.jpg')
+scene.render.filepath=str(ROOT/'preview'/(f'guardian-{args.format}-{args.view}-{args.pose}-{args.frame}'+('-无肤质法线' if args.skin_normal=='off' else '')+'.jpg'))
 bpy.ops.render.render(write_still=True)
 print('镇脉神将'+args.view+'静音预览已生成。')
