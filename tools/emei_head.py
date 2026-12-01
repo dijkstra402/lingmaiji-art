@@ -243,36 +243,22 @@ def refine_lips(body):
             weights[name+side]=weights.get(name+side,0)+weight*factor
         for name,weight in weights.items():
             body.vertex_groups[name].add([int(index)],weight,'REPLACE')
+    for index in np.flatnonzero(np.maximum(sulcus,commissure)):
+        vertex=mesh.vertices[int(index)]
+        row=sorted([(g.group,g.weight) for g in vertex.groups if body.vertex_groups[g.group].name in bones],key=lambda item:-item[1])
+        retained=[(group,weight) for group,weight in row if weight>0][:4]
+        keep={group for group,_ in retained}
+        for group,_ in row:
+            if group not in keep:
+                body.vertex_groups[group].remove([int(index)])
+        total=sum(weight for _,weight in retained)
+        for group,weight in retained:
+            body.vertex_groups[group].add([int(index)],weight/total,'REPLACE')
     mesh.vertices.foreach_set('co',(base+shift).astype(np.float32).ravel())
     mesh.update()
 
 
 def make_long_hair(c,rig,tree,mats):
-    fringe=Surface()
-    for side in ['L','R']:
-        count=9 if side=='L' else 4
-        for k in range(count):
-            base=len(fringe.vertices)
-            sign=1 if side=='L' else -1
-            controls=[Vector((-.055+.009*k,-.06,1.805)),Vector((-.04+.009*k,-.145,1.792)),
-                      Vector((sign*(.012+.007*k),-.165,1.762)),Vector((sign*(.045+.006*k),-.145,1.727-k/(count-1)*.038))]
-            for j in range(33):
-                t=j/32
-                p=controls[0]*(1-t)**3+controls[1]*3*(1-t)**2*t+controls[2]*3*(1-t)*t*t+controls[3]*t**3
-                point,normal,index,distance=tree.find_nearest(p)
-                tangent=(controls[1]-controls[0])*(1-t)**2+(controls[2]-controls[1])*2*(1-t)*t+(controls[3]-controls[2])*t*t
-                across=tangent.normalized().cross(normal).normalized()
-                width=(.009+.002*math.sin(k*2.1))*math.sin(math.pi*(.04+.96*t))**.6+.00012
-                root=max(0,1-t/.65)
-                tip=max(0,(t-.65)/.35)*.7
-                row={'head':root,f'hair_fringe0.{side}':1-root-tip,f'hair_fringe1.{side}':tip}
-                for i in range(7):
-                    u=i/6
-                    lift=.00195+(.00065+.00025*math.sin(k*1.9))*math.sin(t*math.pi)**.8+.00015*math.sin(math.pi*u)
-                    v=point+across*(u-.5)*width+normal*lift
-                    fringe.vertex(v,row,(u,t))
-            fringe.faces.extend((base+j*7+i,base+j*7+i+1,base+(j+1)*7+i+1,base+(j+1)*7+i) for j in range(32) for i in range(6))
-    fringe.build('剑修束发_侧扫前发',c,mats['hair'],rig)
     tail=Surface()
     path=[Vector(p) for p in [(0,.010,1.825),(.005,.075,1.77),(.012,.115,1.68),(.024,.16,1.56),(.028,.178,1.45),(.026,.192,1.35),(.022,.19,1.265)]]
 

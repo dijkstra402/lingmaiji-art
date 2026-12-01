@@ -122,7 +122,7 @@ def prepare_runtime(c,rig):
     for level in range(3):
         parts=[]
         for source in meshes:
-            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝','神将甲_革带鞍缝.','行脚须_近景细丝','行脚髭_近景细丝','行脚鬓_耳前散丝','行脚鬓_发际绒丝')):
+            if level>0 and source.name.startswith(('分层束发_发际细丝','剑修束发_前发散丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝','神将甲_革带鞍缝.','行脚须_近景细丝','行脚髭_近景细丝','行脚鬓_耳前散丝','行脚鬓_发际绒丝')):
                 continue
             if level==2 and source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹')):
                 continue

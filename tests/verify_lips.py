@@ -43,6 +43,10 @@ if args.format!='source':
     for obj in [*meshes,*[o for o in objects if o.type=='ARMATURE']]:
         scene.collection.objects.link(obj)
 rig=next(o for o in objects if o.type=='ARMATURE')
+if args.format=='source':
+    for vertex in meshes[0].data.vertices:
+        weights=[g.weight for g in vertex.groups if meshes[0].vertex_groups[g.group].name in rig.data.bones]
+        assert 1<=len(weights)<=4 and abs(sum(weights)-1)<.0001,'源人体没有保持归一化四影响'
 if args.format=='fbx':
     disconnect_fbx_bones(rig)
 scene=bpy.context.scene

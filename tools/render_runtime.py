@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
@@ -11,7 +12,7 @@ from build_library import scene_settings
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--lod',type=int,choices=[0,1,2],default=0)
-parser.add_argument('--view',choices=['front','face'],default='front')
+parser.add_argument('--view',choices=['front','face','hairline','profile'],default='front')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
 parser.add_argument('--pose',choices=['站立','微笑','眨眼','凝神'],default='站立')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
@@ -43,6 +44,11 @@ with bpy.data.libraries.load(str(ROOT/'assets/灵脉纪_峨嵋剑修.blend')) as
 for obj in target.objects:
     scene.collection.objects.link(obj)
 scene.camera=bpy.data.objects[camera_name]
+if args.view in ['hairline','profile']:
+    target=Vector((0,-.035,1.751))
+    scene.camera.location=(.20,-.67,1.80) if args.view=='hairline' else (.61,-.28,1.78)
+    scene.camera.rotation_euler=(target-scene.camera.location).to_track_quat('-Z','Y').to_euler()
+    scene.camera.data.lens=85
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)

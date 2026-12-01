@@ -37,7 +37,7 @@ assert cutoff.operation=='GREATER_THAN' and cutoff.inputs[1].default_value==.5,'
 alpha=np.array(cutoff.inputs[0].links[0].from_node.image.pixels[:]).reshape(512,1024,4)[:,:,3]
 assert np.min(alpha[0,:512])==1 and np.max(alpha[-1])==0,'发际贴图没有从根部向边缘渐隐'
 assert np.sum((alpha>0)&(alpha<1))>1000,'发际缺少细碎过渡'
-assert alpha[0,512]==0 and alpha[0,-1]<.1 and alpha[0,768]==1,'发束两侧没有从实心中心向边缘渐隐'
+assert alpha[0,512]==0 and alpha[0,-1]<.1 and alpha[0,768]==0 and alpha[96,768]==1,'发束两侧或错长发根没有渐隐'
 for start in [0,512]:
     tips=alpha[480,start:start+512]>.5
     assert .05<float(np.mean(tips))<.60,'发梢裁切没有保留稀疏细丝'
