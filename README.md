@@ -185,6 +185,20 @@ Unity 将完整神将 FBX 目录复制到 `Assets/LingMaiJi/GOD_ZM`，导入 `un
 
 实体检查验证甲片厚度、闭合、体积、关节与动作恢复；动作间隙检查在两种蒙皮下取九种动作的五个关键帧，共九十姿态，使用未隐藏的完整皮肤，不能靠衣内裁切隐藏穿插。游戏文件另实际回读，检查图片、单位法线、四影响蒙皮、六个场景和真实动作变形。当前仍需继续美术定型、实时表现及游戏场景性能调校，其余十四位神灵尚需制作。
 
+## 行脚土地
+
+`assets/灵脉纪_行脚土地.blend` 保存土系中立神、独立山枣曲木杖和“八路通商”觉醒钱轮。造型采用行商老者的灰白须发、补缀旅衣、四角背囊、旧布小帽和绳缚葫芦。可以分别编辑人物、木杖与觉醒外观。人物保留 209 根骨骼，包含手指、面部和服装辅助关节。缩地、招财、土遁为本批制作的三段神技演示动作。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_earthgod.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset earthgod
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset earthgod --format fbx
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset earthgod
+python3 tools/preview_unity.py --asset earthgod
+```
+
+独立检验入口为 `tests/verify_earthgod_face.py`、`verify_earthgod_costume.py`、`verify_earthgod_props.py` 与 `verify_earthgod_assembly.py`。实际游戏文件的近景可通过 `tools/render_guardian.py -- --asset earthgod --format glb --view portrait` 生成。Unity 使用“灵脉纪/导入行脚土地”菜单，所需完整 FBX 包按需生成到 `exports/GOD_TD`。头脸的唇颊较丰润，年龄感和整体风格保持待美术终审。
+
 ## 仙府青瓷盖碗
 
 `assets/灵脉纪_青瓷盖碗.blend` 可编辑莲瓣碗、盏托、钮盖、茶汤与茶叶。游戏文件为 `assets/runtime/environment/SM_CeladonGaiwan.glb`。盖子的局部原点位于盖钮下方，可以单独提起。空碗摆设可以隐藏茶汤和三片茶叶。釉色与缠枝莲纹内嵌于游戏文件。茶汤使用标准 glTF 透射、折射率和体积扩展，具体折光外观取决于游戏渲染器对这些扩展的支持。

@@ -15,21 +15,27 @@ from guardian_playback import play_action
 from runtime_emei import disconnect_fbx_bones
 
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
+parser.add_argument('--asset',choices=['guardian','earthgod'],default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 parser.add_argument('--view',choices=['front','back','face','portrait','profile','armor','grip','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神'],default='站立')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-path=ROOT/'assets/灵脉纪_镇脉神将.blend' if args.format=='source' else ROOT/'assets/runtime/gods/GOD_ZM.glb' if args.format=='glb' else ROOT/'exports/GOD_ZM/GOD_ZM.fbx'
+earth=args.asset=='earthgod'
+title='行脚土地' if earth else '镇脉神将'
+asset='GOD_TD' if earth else 'GOD_ZM'
+prefix='earthgod' if earth else 'guardian'
+weapon='WPN_ST_TD01' if earth else 'WPN_JI_ZM01'
+path=ROOT/'assets'/('灵脉纪_'+title+'.blend') if args.format=='source' else ROOT/'assets/runtime/gods'/(asset+'.glb') if args.format=='glb' else ROOT/'exports'/asset/(asset+'.fbx')
 if args.view=='weapon' and args.format!='source':
-    path=ROOT/'assets/runtime/weapons/WPN_JI_ZM01.glb' if args.format=='glb' else ROOT/'exports/WPN_JI_ZM01/WPN_JI_ZM01.fbx'
+    path=ROOT/'assets/runtime/weapons'/(weapon+'.glb') if args.format=='glb' else ROOT/'exports'/weapon/(weapon+'.fbx')
 if not path.is_file():
     parser.error('缺少神将模型，请先制作源文件或导出对应游戏格式。')
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(path))
-    bpy.context.window.scene=bpy.data.scenes['镇关长戟_编辑' if args.view=='weapon' else '镇脉神将_编辑']
-    for obj in bpy.data.collections['GOD_ZM_AWK'].objects:
+    bpy.context.window.scene=bpy.data.scenes[(('山枣木杖' if earth else '镇关长戟')+'_编辑') if args.view=='weapon' else title+'_编辑']
+    for obj in bpy.data.collections[asset+'_AWK'].objects:
         obj.hide_render=args.view!='awakening'
         if args.view!='weapon':
             obj.hide_set(False)
@@ -39,7 +45,7 @@ if args.format=='glb':
     if args.view!='weapon':
         preview=bpy.data.scenes.new('神将游戏静音预览')
         for obj in bpy.data.objects:
-            if obj.type=='ARMATURE' or (obj.type=='MESH' and obj.data.name=='GOD_ZM_LOD0') or (args.view=='awakening' and obj.type=='MESH' and obj.name=='GOD_ZM_AWKFX'):
+            if obj.type=='ARMATURE' or (obj.type=='MESH' and obj.data.name==asset+'_LOD0') or (args.view=='awakening' and obj.type=='MESH' and obj.name==asset+'_AWKFX'):
                 preview.collection.objects.link(obj)
         bpy.context.window.scene=preview
 if args.format=='fbx':
@@ -50,10 +56,10 @@ if args.format=='fbx':
     for obj in bpy.context.scene.objects:
         if obj.type!='MESH':
             continue
-        obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name=='GOD_ZM_AWKFX' and args.view!='awakening')
+        obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name==asset+'_AWKFX' and args.view!='awakening')
 scene=bpy.context.scene
 if args.skin_normal=='off':
-    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤'])
+    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色'])
     material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')
@@ -75,7 +81,7 @@ floor=min(p.z for p in points)
 if args.view=='face':
     points=[p for p in points if abs(p.x)<.25 and 1.57<p.z<2.17]
 if args.view in ['portrait','profile']:
-    points=[p for p in points if abs(p.x)<.14 and 1.57<p.z<1.76 and p.y<.02]
+    points=[p for p in points if abs(p.x)<.14 and (1.43 if earth else 1.57)<p.z<(1.86 if earth else 1.76) and p.y<.02]
 if args.view=='armor':
     points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
 if args.view=='grip':
@@ -110,6 +116,6 @@ for name,offset,power,color in [('神将预览主光',(-1.2,-1.5,1.7),105,(1,.88
 scene.cycles.samples=16
 scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)
-scene.render.filepath=str(ROOT/'preview'/(f'guardian-{args.format}-{args.view}-{args.pose}-{args.frame}'+('-无肤质法线' if args.skin_normal=='off' else '')+'.jpg'))
+scene.render.filepath=str(ROOT/'preview'/(f'{prefix}-{args.format}-{args.view}-{args.pose}-{args.frame}'+('-无肤质法线' if args.skin_normal=='off' else '')+'.jpg'))
 bpy.ops.render.render(write_still=True)
-print('镇脉神将'+args.view+'静音预览已生成。')
+print(title+args.view+'静音预览已生成。')

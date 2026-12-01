@@ -47,6 +47,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/GOD_ZM", "GOD_ZM", "镇脉神将");
     }
 
+    [MenuItem("灵脉纪/导入行脚土地")]
+    public static void ImportEarthgod()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_TD", "GOD_TD", "行脚土地");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";
@@ -151,7 +157,7 @@ public static class LingMaiJiImport
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
         var renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
-        if (asset == "GOD_ZM")
+        if (!string.IsNullOrEmpty(catalog.awakeningMesh))
             renderers.Single(r => r.name == catalog.awakeningMesh).gameObject.SetActive(false);
         var group = instance.GetComponent<LODGroup>();
         if (group == null)

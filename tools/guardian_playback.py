@@ -2,10 +2,10 @@
 import bpy
 
 
-def lod_meshes(meshes,fmt):
+def lod_meshes(meshes,fmt,asset='GOD_ZM'):
     # 带形态动画的 GLB 导入后，原节点名属于空物体，实际蒙皮网格保留数据块名。
     named={(obj.data.name if fmt=='glb' else obj.name):obj for obj in meshes if obj.type=='MESH'}
-    return [named['GOD_ZM_LOD'+str(level)] for level in range(3)]
+    return [named[asset+'_LOD'+str(level)] for level in range(3)]
 
 
 def play_action(rig,meshes,label,fmt):
