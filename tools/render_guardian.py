@@ -18,7 +18,7 @@ from god_assets import GODS
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
-parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','armor','grip','weapon','awakening'],default='front')
+parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','armor','grip','weapon','awakening'],default='front')
 parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
@@ -91,6 +91,8 @@ if args.view=='eyes':
     points=[p for p in points if abs(p.x-eye.x)<.078 and abs(p.z-eye.z)<.035 and p.y<eye.y+.02]
 if args.view=='armor':
     points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
+if args.view=='crown':
+    points=[p for p in points if abs(p.x)<.16 and 1.755<p.z<1.98]
 if args.view=='grip':
     center=rig.matrix_world@rig.pose.bones['wrist.R'].head
     points=[p for p in points if (p-center).length<.17]

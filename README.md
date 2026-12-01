@@ -209,11 +209,14 @@ python3 tools/preview_unity.py --asset earthgod
 
 斜帛以连续前、肩、后中面进行原生Cloth离线塑形，再拆成65×17、25×17、65×17的双层可编辑裁片；腰口渐收，缉边贴合实际衣褶。连续权重整理后两层共用四影响蒙皮，原生三角化在变形前固定薄层分面。普通重建严格重放压缩塑形数据，不保留实时布料或物理缓存；改变裁片后用 `tools/build_zhurong.py -- --sculpt` 重新求解。
 
+七焰冠采用1.1毫米薄壁与真实镂空，金丝在焰尖前收口，额心丹焰保留刻面石体和闭合镶口；十二枚鎏钉贴合冠箍外表面。五件冠饰共用原有头骨和材质，三档距离模型均检查通孔、闭合结构及转头复位。源和实际游戏近景可用 `tools/render_guardian.py -- --asset zhurong --view crown`，游戏文件加 `--format glb`。
+
 在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
 
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_drape.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_crown.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_eyes.py
@@ -221,6 +224,8 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
 python3 tools/preview_unity.py --asset zhurong
 ```
+
+冠饰回读可运行 `tests/verify_zhurong_crown.py -- --format glb` 或 `--format fbx`；FBX需先按上述命令按需导出。检查报告分别保存为 `祝融冠饰源检查.json`、`祝融冠饰GLB检查.json`、`祝融冠饰FBX检查.json`。
 
 正式游戏文件为 `assets/runtime/gods/GOD_ZR.glb`。本机预览用 `tools/render_guardian.py -- --asset zhurong --format glb --view face`，施法可加 `--pose 焚天 --frame 13`。FBX按需生成至 `exports/GOD_ZR`，Unity菜单为“灵脉纪/导入祝融”；预制体默认关闭 `GOD_ZR_AWKFX`。此角色仍待整体造型、场景配色及同屏表现的最终美术验收，不能把骨骼与导出检查当作商业美术终稿。
 

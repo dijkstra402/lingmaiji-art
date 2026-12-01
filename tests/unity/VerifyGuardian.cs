@@ -236,7 +236,7 @@ public static class VerifyGuardian
         var emissionDifference = 0f;
         var skinDifference = 0f;
         var eyeDifference = 0f;
-        var viewCount = fire ? 16 : 13;
+        var viewCount = fire ? 17 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -278,7 +278,7 @@ public static class VerifyGuardian
                 var clip = clips.Single(c => c.name.Contains(new[] { "眨眼", "微笑" }[view - 11]));
                 clip.SampleAnimation(instance, clip.length * .5f);
             }
-            if (view >= 13)
+            if (view >= 13 && view <= 15)
             {
                 camera.transform.position = new Vector3(-.015f, 1.712f, .56f);
                 camera.transform.LookAt(new Vector3(0, 1.704f, .13f));
@@ -288,6 +288,12 @@ public static class VerifyGuardian
                     var clip = clips.Single(c => c.name.Contains("眨眼"));
                     clip.SampleAnimation(instance, clip.length * (view == 14 ? .5f : 10f / 24f));
                 }
+            }
+            if (view == 16)
+            {
+                camera.transform.position = new Vector3(-.12f, 1.90f, .85f);
+                camera.transform.LookAt(new Vector3(0, 1.835f, .04f));
+                camera.fieldOfView = 18;
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;

@@ -10,6 +10,7 @@ from mathutils.geometry import convex_hull_2d,intersect_line_line_2d
 from earthgod_costume import fit_weave_pitch,lined_panel
 from geometry import Surface,stroke
 from human_topology import bind_surface,normalized,surface_projector
+from zhurong_crown import make_crown
 from zhurong_drape import COLS,ROWS,SHOULDER_ROWS,fit_sash,sash_pattern
 
 
@@ -286,44 +287,7 @@ def ornaments(c,rig,mats,project,skin):
             stroke(veins,points,.00045,lambda j:{'lowerarm02.'+side:1},6)
         veins.build('火祭饰_护臂焰铭.'+side,c,mats['鎏线'],rig)
 
-    ring=Surface()
-    center_y=rig.data.bones['head'].tail_local.y+.010
-    for j in range(5):
-        z=1.765+.025*j/4
-        for i in range(128):
-            a=math.tau*i/128
-            p,n,_,_=skin.ray_cast(Vector((0,center_y,z)),Vector((math.cos(a),math.sin(a),0)),.25)
-            ring.vertex(p+n*.006,{'head':1},(i/128*5,j/4))
-    ring.faces=[(j*128+i,j*128+(i+1)%128,(j+1)*128+(i+1)%128,(j+1)*128+i) for j in range(4) for i in range(128)]
-    thin_shell(ring.build('火祭饰_束发冠箍',c,mats['赤铜'],rig),.0024)
-    leaves=Surface()
-    veins=Surface()
-    for k in range(7):
-        x=(k-3)*.019
-        z=1.785-.012*(x/.057)**2
-        p,n,_,_=skin.ray_cast(Vector((x,-.4,z)),Vector((0,1,0)),.7)
-        base=p+Vector((0,-.008,0))
-        height=.080+.040*(1-abs(k-3)/3)
-        width=.010+.003*(1-abs(k-3)/3)
-        lean=(k-3)*.006
-        flame_leaf(leaves,base,height,width,.0028,{'head':1},lean)
-        stroke(veins,[base+Vector((lean*t*t+width*.32*math.sin(t*math.tau),-.0032,height*t)) for t in np.linspace(.03,.92,21)],.00045,lambda j:{'head':1},6)
-    leaves.build('火祭饰_七焰祭冠',c,mats['赤铜'],rig)
-    veins.build('火祭饰_冠焰鎏脉',c,mats['鎏线'],rig)
-    studs=Surface()
-    for i in range(13):
-        a=math.pi+.18+(math.pi-.36)*i/12
-        p,n,_,_=skin.ray_cast(Vector((0,center_y,1.776)),Vector((math.cos(a),math.sin(a),0)),.25)
-        rings=[]
-        for j in range(9):
-            phi=.005+(math.pi-.010)*j/8
-            rings.append((p+n*.0075+Vector((0,0,.0018*math.cos(phi))),Vector((.0018*math.sin(phi),0,0)),Vector((0,-.0018*math.sin(phi),0))))
-        studs.loft(rings,lambda j,a:{'head':1},10)
-    studs.build('火祭饰_冠箍鎏钉',c,mats['鎏线'],rig)
-    p,n,_,_=skin.ray_cast(Vector((0,-.4,1.774)),Vector((0,1,0)),.7)
-    seal=Surface()
-    flame_leaf(seal,p+Vector((0,-.009,-.009)),.026,.007,.002,{'head':1},.001)
-    seal.build('火祭饰_额心丹焰',c,mats['丹髓'],rig)
+    make_crown(c,rig,mats,skin)
 
     beads=Surface()
     cord=Surface()
