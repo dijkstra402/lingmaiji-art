@@ -149,16 +149,18 @@ public static class VerifyGuardian
         foreach (var level in levels)
         {
             var mesh = level.sharedMesh;
+            Assert.AreEqual(1, mesh.blendShapeCount, "实际合睑修形数量不符");
             var key = Enumerable.Range(0, mesh.blendShapeCount).Single(i => mesh.GetBlendShapeName(i).EndsWith("合睑贴合", StringComparison.Ordinal));
             var morphNormals = new Vector3[mesh.vertexCount];
             mesh.GetBlendShapeFrameVertices(key, 0, new Vector3[mesh.vertexCount], morphNormals, new Vector3[mesh.vertexCount]);
             Assert.IsTrue(morphNormals.All(n => n.sqrMagnitude < .00000001f), "闭眼矫正不应覆盖未变形部位的源法线");
             foreach (var clip in clips)
             {
-                foreach (var t in new[] { 0f, .5f, 1f })
+                foreach (var t in new[] { 0f, 9f / 24f, 10f / 24f, 11f / 24f, .5f, 13f / 24f, 14f / 24f, 15f / 24f, 1f })
                 {
                     clip.SampleAnimation(instance, clip.length * t);
-                    var expected = clip == blink && t == .5f ? 100f : 0f;
+                    var strength = clip == blink ? Mathf.Max(0, 1 - Mathf.Abs(24 * t - 12) / 4) : 0;
+                    var expected = strength * 100;
                     Assert.IsTrue(Mathf.Abs(level.GetBlendShapeWeight(key) - expected) < .03f, "游戏端闭眼矫正与骨架动作不一致");
                 }
             }

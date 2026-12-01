@@ -129,7 +129,8 @@ def add_waterline(c,rig,donor,project,skin):
                 point,normal,index,_=skin.find_nearest(lo if edge==1 else hi)
                 triangle=tuple(donor.data.polygons[index].vertices)
                 a,b,d=[donor.data.vertices[i].co for i in triangle]
-                bary=barycentric_transform(point,a,b,d,Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1)))
+                # 面部三角形很小，先移到局部原点，避免全局坐标放大浮点误差。
+                bary=barycentric_transform(point-a,Vector(),b-a,d-a,Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1)))
                 rows.append((point+normal*.000025,normal,project(point),triangle,bary))
             paths.append(rows)
     for rows in paths:
@@ -173,8 +174,10 @@ def add_waterline(c,rig,donor,project,skin):
         points=[]
         directions=[]
         for _,_,_,triangle,bary in rows:
-            point=sum((closed[index]*weight for index,weight in zip(triangle,bary)),Vector())
-            normal=sum((normals[index]*weight for index,weight in zip(triangle,bary)),Vector()).normalized()
+            a,b,d=[closed[index] for index in triangle]
+            point=a+(b-a)*bary.y+(d-a)*bary.z
+            a,b,d=[normals[index] for index in triangle]
+            normal=(a+(b-a)*bary.y+(d-a)*bary.z).normalized()
             points.append(point+normal*.000025)
             directions.append(normal)
         rings=[]

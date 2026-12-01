@@ -214,6 +214,22 @@ def _sculpt_closure(rig,scene):
             modifier.show_viewport=True
 
 
+def normalize_blink_control(rig):
+    rig['合睑贴合']=0.0
+    count=0
+    for action in bpy.data.actions:
+        if not action.name.startswith(rig.name+'_'):
+            continue
+        for layer in action.layers:
+            for strip in layer.strips:
+                for curve in strip.channelbag(action.slots[0]).fcurves:
+                    if curve.data_path=='["合睑贴合"]':
+                        # 自定义属性早期为整数时，曲线会保留取整标志。
+                        curve.update_autoflags(rig)
+                        count+=1
+    return count
+
+
 def bake_blink(rig,scene):
     action=bpy.data.actions[rig.name+'_眨眼']
     rig.animation_data_create()
@@ -238,10 +254,11 @@ def bake_blink(rig,scene):
         rig.animation_data.action=clip
         rig.animation_data.action_slot=clip.slots[0]
         for frame in (range(1,26) if clip==action else (1,25)):
-            rig['合睑贴合']=max(0,1-abs(frame-13)/4) if clip==action else 0.
+            rig['合睑贴合']=max(0.0,1-abs(frame-13)/4) if clip==action else 0.0
             rig.keyframe_insert('["合睑贴合"]',frame=frame,group='眼睑贴合')
     rig.animation_data_clear()
     for bone in rig.pose.bones:
         bone.matrix_basis.identity()
     rig['合睑贴合']=0.
+    normalize_blink_control(rig)
     scene.frame_set(1)

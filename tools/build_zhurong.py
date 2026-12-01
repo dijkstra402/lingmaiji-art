@@ -14,6 +14,7 @@ from build_bodies import rotate_world
 from build_library import camera,light,scene_settings
 from geometry import Surface,collection
 from guardian_tailoring import bake_shoulders
+from guardian_eyelids import normalize_blink_control
 from human_topology import bind_surface
 from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows
@@ -77,6 +78,7 @@ def prepare():
             continue
         action.name=rig.name+'_'+('施法' if label=='挥剑' else label)
         action.use_fake_user=True
+    normalize_blink_control(rig)
     bpy.context.view_layer.update()
     return scene,c,rig,body
 

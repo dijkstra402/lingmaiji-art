@@ -17,6 +17,7 @@ from emei_weapon import attach_sword,weapon_matrix
 from earthgod_props import make_staff,make_travel_props,prop_materials
 from geometry import Surface,collection
 from guardian_tailoring import bake_shoulders
+from guardian_eyelids import normalize_blink_control
 
 
 def prepare():
@@ -51,6 +52,7 @@ def prepare():
         action.name=rig.name+'_'+('挥杖' if label=='挥剑' else label)
         action.use_fake_user=True
         actions.append(action)
+    normalize_blink_control(rig)
     return scene,c,rig,actions
 
 

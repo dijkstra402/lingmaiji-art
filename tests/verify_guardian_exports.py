@@ -203,6 +203,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     assert shoulder_error<.00005,'实际游戏文件丢失或改变了肩部或眼睑动作：'+str(shoulder_error)
     movements={}
     eye_intersections={}
+    blink_weights={}
     smile_lift={}
     lip_intersections={}
     for label in [*labels,'关节检查','眨眼','微笑','凝神']:
@@ -240,6 +241,14 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
                 smile_lift[name]=round(lift*1000,4)
 
             if label=='眨眼':
+                weights=[]
+                for frame in range(9,18):
+                    scene.frame_set(frame)
+                    bpy.context.view_layer.update()
+                    value=float(obj.data.shape_keys.key_blocks['合睑贴合'].value)
+                    assert abs(value-max(0.,1-abs(frame-13)/4))<.0001,'实际游戏文件合睑中间帧被取整：'+str((name,frame,value))
+                    weights.append(value)
+                blink_weights[name]=weights
                 rest=samples[0]
                 region=(abs(abs(rest[:,0])-.033)<.026)&(rest[:,1]<-.117)&(rest[:,2]>1.674)&(rest[:,2]<1.731)
                 face_material=list(obj.data.materials).index(bpy.data.materials[(god['skin']+'_皮肤')])
@@ -267,6 +276,6 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     head=[(levels[0].matrix_world@v.co).z for v in mesh.vertices if abs((levels[0].matrix_world@v.co).x)<.25]
     assert abs(max(head)-source_top)<.00005,'角色米制高度偏离实际源文件：'+str((max(head),source_top))
     evaluated.to_mesh_clear()
-    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'结果':'通过'})
+    reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'结果':'通过'})
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print(title+('与独立武器' if god['weapon'] else '')+'的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

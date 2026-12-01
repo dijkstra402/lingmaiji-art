@@ -225,6 +225,8 @@ python3 tools/preview_unity.py --asset zhurong
 
 赤金虹膜使用一对1024×1024底色与切线法线图，包含放射细纹、虹膜缘、瞳孔收边及低对比巩膜血管；原双层眼球拓扑与UV保留。上睑静止轮廓轻收，原身体闭眼峰值坐标保留；上下睑湿润内缘具有闭合实体截面、面部蒙皮及随皮肤求值的合睑矫正，三级游戏网格均保留这处接触结构。`tests/verify_zhurong_eyes.py` 默认检查两种源蒙皮，也支持 `-- --format glb` 或 `-- --format fbx`，覆盖真实虹膜尺度、逐帧闭合、自交、离肤距离、转眼与复位。专用近景可用 `tools/render_guardian.py -- --asset zhurong --format glb --view eyes`，半闭和闭眼可加 `--pose 眨眼 --frame 11` 或 `--frame 13`。
 
+三位神灵的合睑控制按浮点数求值，`tests/verify_blink_control.py` 直接对照原关键帧检查四分之一、半闭、四分之三和切换复位。已有旧源文件可运行 `tools/repair_blink_controls.py` 更新曲线标志，随后重新导出 GLB／FBX；不修改原关键帧或角色几何。祝融睑缘使用局部三角形坐标贴肤，避免微小面片的全局坐标计算放大误差；继续使用单个合睑修形。
+
 ## 仙府青瓷盖碗
 
 `assets/灵脉纪_青瓷盖碗.blend` 可编辑莲瓣碗、盏托、钮盖、茶汤与茶叶。游戏文件为 `assets/runtime/environment/SM_CeladonGaiwan.glb`。盖子的局部原点位于盖钮下方，可以单独提起。空碗摆设可以隐藏茶汤和三片茶叶。釉色与缠枝莲纹内嵌于游戏文件。茶汤使用标准 glTF 透射、折射率和体积扩展，具体折光外观取决于游戏渲染器对这些扩展的支持。

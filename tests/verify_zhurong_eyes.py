@@ -201,16 +201,22 @@ for linear in ([False,True] if args.format=='source' else [True]):
         play_action(rig,parts,'眨眼',args.format)
         counts=[]
         outer_gap=0.
+        frame_gaps=[]
         for frame in [1,*range(9,18),25]:
             bpy.context.scene.frame_set(frame)
             bpy.context.view_layer.update()
             posed={obj:coordinates(obj) for obj in {skin,eyes,lining}}
             surfaces={kind:BVHTree.FromPolygons(posed[obj][ids],faces,all_triangles=True) for kind,(obj,ids,faces) in selections.items()}
             tree=surfaces['skin']
+            frame_gap=0.
             for point in posed[lining][selections['lining'][1]]:
                 nearest,normal,_,gap=tree.find_nearest(point)
                 if (Vector(point)-nearest).dot(normal)>0:
-                    outer_gap=max(outer_gap,gap)
+                    frame_gap=max(frame_gap,gap)
+            outer_gap=max(outer_gap,frame_gap)
+            frame_gaps.append(round(frame_gap*1000,4))
+            if frame==11:
+                assert frame_gap<.00045,'半闭睑缘偏离皮肤形成起伏：'+str((linear,level,frame_gap))
             intersections=sum(a<b and neighbours[a].isdisjoint(neighbours[b]) for a,b in tree.overlap(tree))
             assert intersections==0,f'{args.format} {linear} {level} {frame} 眼睑自交'
             head=rig.matrix_world@rig.pose.bones['head'].matrix@rig.data.bones['head'].matrix_local.inverted()@rig.matrix_world.inverted()
@@ -239,7 +245,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         assert outer_gap<.001,'睑缘湿线明显悬离皮肤：'+str(outer_gap)
         reset()
         assert np.max(abs(coordinates(eyes)[eye_ids]-gaze))<1e-6,'切回中立后眼球未复位'
-        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'转眼与复位':'通过'})
+        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'转眼与复位':'通过'})
         print('已通过眼部蒙皮检查：'+str(report['蒙皮检查'][-1]),flush=True)
 report['结果']='通过'
 (ROOT/'docs'/('祝融眼部'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
