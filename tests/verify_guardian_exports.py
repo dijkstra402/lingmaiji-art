@@ -52,8 +52,10 @@ for obj in bpy.data.objects:
     if obj.type=='MESH':
         obj.hide_viewport=True
 probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R']
-if args.asset=='zhurong':
+if args.asset in ['zhurong','xuanming']:
     probe_bones.extend(['fx_palm.L','fx_palm.R'])
+if args.asset=='xuanming':
+    probe_bones.extend('ice_shoulder'+str(i)+'.'+side for side in ['L','R'] for i in range(3))
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
 for label in ['行走','奔跑',god['attack'],'关节检查',labels[2],'眨眼']:
@@ -202,7 +204,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
         continue
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
     groom=bpy.data.materials['行脚_霜眉银须' if earth else 'eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
-    assert tuple(groom.size)==((512,256) if args.asset=='zhurong' else (512,512)),'眉须回读图集尺寸不符'
+    assert tuple(groom.size)==((512,256) if args.asset in ['zhurong','xuanming'] else (512,512)),'眉须回读图集尺寸不符'
     skin=bpy.data.materials[(god['skin']+'_皮肤')].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'

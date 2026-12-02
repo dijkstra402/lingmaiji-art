@@ -16,11 +16,12 @@ public static class VerifyGuardian
         var asset = Environment.GetEnvironmentVariable("LINGMAIJI_ASSET") ?? "GOD_ZM";
         var earth = asset == "GOD_TD";
         var fire = asset == "GOD_ZR";
-        var title = earth ? "行脚土地" : fire ? "祝融" : "镇脉神将";
-        var prefix = earth ? "earthgod" : fire ? "zhurong" : "guardian";
+        var water = asset == "GOD_XM";
+        var title = earth ? "行脚土地" : fire ? "祝融" : water ? "玄冥" : "镇脉神将";
+        var prefix = earth ? "earthgod" : fire ? "zhurong" : water ? "xuanming" : "guardian";
         var folder = "Assets/LingMaiJi/" + asset;
-        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : new[] { "破阵", "军魂", "守关" };
-        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : LingMaiJiImport.ImportGuardian;
+        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : water ? new[] { "冰封", "寒潮", "冰狱" } : new[] { "破阵", "军魂", "守关" };
+        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : water ? LingMaiJiImport.ImportXuanming : LingMaiJiImport.ImportGuardian;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         ShaderUtil.allowAsyncCompilation = false;
         AudioListener.volume = 0;
@@ -298,7 +299,7 @@ public static class VerifyGuardian
         var eyeDifference = 0f;
         var handDifference = 0f;
         var viewCount = fire ? 35 : 13;
-        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
+        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
         {

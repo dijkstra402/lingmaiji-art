@@ -7,4 +7,6 @@ GODS={
                 'skills':['缩地','招财','土遁'],'attack':'挥杖'},
     'zhurong':{'id':'GOD_ZR','title':'祝融','skin':'祝融','weapon':None,
                'skills':['炎爆','火环','焚天'],'attack':'施法'},
+    'xuanming':{'id':'GOD_XM','title':'玄冥','skin':'玄冥','weapon':None,
+                'skills':['冰封','寒潮','冰狱'],'attack':'施法'},
 }

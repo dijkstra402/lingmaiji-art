@@ -281,6 +281,24 @@ Unity合睑法线与切线在导入阶段按实际闭眼姿态离线标定，再
 
 合盖与揭盖近景均从重新导入的游戏文件渲染。验收报告见 `docs/青瓷盖碗检查.json`。
 
+## 玄冥
+
+`assets/灵脉纪_玄冥.blend` 保存水系控制神的连续身体、玄青交领长袍、霜白束发、五重镂冰冠、三叠银肩和水滴青玉佩。原策划指定冰封、寒潮、冰狱三种神技；“沧溟寒轮”为美术命名，觉醒只追加双重寒轮和八枚寒玉，共享身体和217根骨骼。当前保留十四段完整动作，整体造型仍待进一步美术精修。
+
+交领与细缉线按实际连续衣面重裁，织纹约0.38／0.42毫米。冰肩共用同一承托面，逐层留出五毫米间距；冠片、玉石、胸腰银托均为有厚度的独立闭合网格。人物遮挡保留完整颈部与掌骨区域，不能用衣内裁切掩盖裸露处缺口。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_xuanming.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_xuanming.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset xuanming --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset xuanming --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset xuanming --format fbx
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset xuanming --format fbx
+python3 tools/preview_unity.py --asset xuanming
+```
+
+正式游戏文件为 `assets/runtime/gods/GOD_XM.glb`，正常和觉醒各有三级标准场景。Unity菜单为“灵脉纪/导入玄冥”，预制体默认隐藏觉醒附加网格。FBX与独立图片只按需生成，检查后清理；不保存一次性Unity工程或云端流水线。源检查包含真实冠饰破损拒绝与恢复、颈口48条射线及裁切恢复、两种蒙皮和完整皮肤动作间隙；靴底内部包覆隐藏足底，不作零交面判定。
+
 ## 完整范围
 
 四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。
