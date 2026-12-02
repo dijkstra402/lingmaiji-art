@@ -12,11 +12,11 @@ from god_assets import GODS
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--unity',type=Path,default=Path('/Applications/Unity/Hub/Editor/2022.3.62f3c1/Unity.app/Contents/MacOS/Unity'))
-parser.add_argument('--asset',choices=['emei',*GODS],default='emei')
+parser.add_argument('--asset',choices=['emei','female',*GODS],default='emei')
 args=parser.parse_args()
-asset='CHR_M01_EM01' if args.asset=='emei' else GODS[args.asset]['id']
-title='峨嵋' if args.asset=='emei' else GODS[args.asset]['title']
-checker='VerifyEmei' if args.asset=='emei' else 'VerifyGuardian'
+asset={'emei':'CHR_M01_EM01','female':'BODY_AdultFemaleRefined'}[args.asset] if args.asset in ['emei','female'] else GODS[args.asset]['id']
+title={'emei':'峨嵋','female':'成女精修'}[args.asset] if args.asset in ['emei','female'] else GODS[args.asset]['title']
+checker={'emei':'VerifyEmei','female':'VerifyFemale'}[args.asset] if args.asset in ['emei','female'] else 'VerifyGuardian'
 source=ROOT/'exports'/asset
 if not args.unity.is_file() or not (source/(asset+'.fbx')).is_file():
     parser.error('需要已安装的 Unity 和对应导出脚本生成的完整 FBX。')
@@ -45,7 +45,7 @@ report=preview/(title+'Unity检查.json')
 report.unlink(missing_ok=True)
 log=project.parent/'unity-preview.log'
 env=dict(os.environ,LINGMAIJI_PREVIEW_OUT=str(preview),LINGMAIJI_ASSET=asset)
-if args.asset!='emei':
+if args.asset in GODS:
     refs=json.loads((ROOT/'docs'/(title+'头脸检查.json')).read_text())['眨眼关节峰值']
     for bone,pose in refs.items():
         env['LINGMAIJI_BLINK_'+bone]=str(pose['局部转角度'])+','+str(pose['轴心位移米'])

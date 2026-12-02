@@ -17,10 +17,10 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
 
     void OnPostprocessModel(GameObject model)
     {
-        if (!assetPath.StartsWith("Assets/LingMaiJi/GOD_", StringComparison.Ordinal))
+        if (!assetPath.StartsWith("Assets/LingMaiJi/GOD_", StringComparison.Ordinal) && !assetPath.StartsWith("Assets/LingMaiJi/BODY_AdultFemaleRefined/", StringComparison.Ordinal))
             return;
         if (blink == null)
-            throw new InvalidDataException("神灵导入缺少眨眼动作");
+            throw new InvalidDataException("角色导入缺少眨眼动作");
         var rest = model.GetComponentsInChildren<Transform>(true).Select(t => (bone: t, position: t.localPosition, rotation: t.localRotation, scale: t.localScale)).ToArray();
         blink.SampleAnimation(model, blink.length * .5f);
         foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))

@@ -149,9 +149,9 @@ def prepare_runtime(c,rig):
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM','GOD_RS'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM','GOD_RS','BODY_AdultFemaleRefined'] and abs(abs(v.co.x)-.033)<.023 and 1.682+rig.get('眼睑高度偏移',0.)<v.co.z<1.720+rig.get('眼睑高度偏移',0.) and v.co.y<-.125+rig.get('眼睑深度偏移',0.)}
                 # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
-                protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
+                protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590+rig.get('口唇高度偏移',0.)<v.co.z<1.650+rig.get('口唇高度偏移',0.) and v.co.y<-.120+rig.get('口唇深度偏移',0.))
                 if c.name in ['GOD_ZR','GOD_XM','GOD_JM','GOD_RS']:
                     # 屈曲区的混合权重支撑圈塌缩后会在深弯时反折，刚性指段仍参与减面。
                     deform=editable.verts.layers.deform.active
@@ -270,7 +270,7 @@ def write_fbx_materials(levels,out):
     (out/'materials.json').write_text(json.dumps({'materials':records,'triangles':[len(o.data.loop_triangles) for o in levels]},ensure_ascii=False,indent=2)+'\n')
 
 
-def separate_lod_scenes(path):
+def separate_lod_scenes(path,title='峨嵋剑修'):
     raw=path.read_bytes()
     length=struct.unpack_from('<I',raw,12)[0]
     data=json.loads(raw[20:20+length])
@@ -281,7 +281,7 @@ def separate_lod_scenes(path):
         if 'children' in node:
             node['children']=[i for i in node['children'] if i not in nodes]
     # 网格局部变换为单位矩阵，解除父子关系后仍使用共享关节的世界空间蒙皮。
-    data['scenes']=[{'name':'峨嵋剑修_LOD'+str(level),'nodes':[i for i in roots if i not in nodes]+[node]} for level,node in enumerate(sorted(nodes,key=lambda i:data['nodes'][i]['name']))]
+    data['scenes']=[{'name':title+'_LOD'+str(level),'nodes':[i for i in roots if i not in nodes]+[node]} for level,node in enumerate(sorted(nodes,key=lambda i:data['nodes'][i]['name']))]
     data['scene']=0
     chunk=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     chunk+=b' '*((-len(chunk))%4)

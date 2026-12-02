@@ -33,7 +33,7 @@ def refine_identity(body):
     body['头脸造型']='宽下颌、颧颊转折和鼻梁承托，眼睑与口唇核心保留连续拓扑'
 
 
-def refine_brows(c,rig,skin,project,silver=False):
+def refine_brows(c,rig,skin,project,silver=False,feminine=False):
     material=bpy.data.materials['eyebrow']
     shader=material.node_tree.nodes.get('Principled BSDF')
     texture=shader.inputs['Base Color'].links[0].from_node
@@ -42,11 +42,11 @@ def refine_brows(c,rig,skin,project,silver=False):
             bpy.data.objects.remove(obj,do_unlink=True)
     # 睫缘沿用左下角实色区，只有火神缩短图集时调整原 UV。
     for obj in c.objects:
-        if not silver and obj.name.startswith('剑修眼睑_'):
+        if not silver and not feminine and obj.name.startswith('剑修眼睑_'):
             for loop in obj.data.uv_layers.active.data:
                 loop.uv.y*=2
     rng=np.random.default_rng(2819 if silver else 2803)
-    factor=2 if silver else 1
+    factor=2 if silver or feminine else 1
     scale=2*factor
     pixels=np.zeros((256*scale,512*scale,4),dtype=np.float32)
     pixels[:,:,:3]=(.22,.24,.25) if silver else (.15,.102,.072)
@@ -85,7 +85,7 @@ def refine_brows(c,rig,skin,project,silver=False):
             section[:,:,3]=1-(1-section[:,:,3])*(1-coverage)
     pixels=pixels.reshape(256*factor,2,512*factor,2,4).mean(axis=(1,3))
     pixels[:4*factor,:4*factor]=(.11,.12,.13,1) if silver else (.14,.091,.061,1)
-    image=bpy.data.images.new('蓐收_银灰交错眉丝' if silver else '祝融_疏密眉丝图集',512*factor,256*factor,alpha=True)
+    image=bpy.data.images.new('成女_疏密眉丝图集' if feminine else ('蓐收_银灰交错眉丝' if silver else '祝融_疏密眉丝图集'),512*factor,256*factor,alpha=True)
     image.pixels.foreach_set(pixels.ravel())
     image.pack()
     texture.image=image
@@ -96,7 +96,12 @@ def refine_brows(c,rig,skin,project,silver=False):
     def sample(sign,s,v,lift):
         width=.0003+(.0085 if silver else .0070)*math.sin(math.pi*(.02+.96*s))**.70*(1-.38*s)
         z=eye.z+.0192+(.0045 if silver else .009)*s+.0018*math.sin(math.pi*s)+(v-.5)*width
-        point,normal,_,_=skin.ray_cast((sign*(.012+.060*s),-.35,z),(0,1,0),.6)
+        x=sign*(.012+.060*s)
+        if feminine:
+            width=.0002+.0040*math.sin(math.pi*(.02+.96*s))**.70*(1-.42*s)
+            z=eye.z+.0205+.003*s+.0045*math.sin(math.pi*s)+(v-.5)*width
+            x=sign*(.010+.054*s)
+        point,normal,_,_=skin.ray_cast((x,-.35,z),(0,1,0),.6)
         return point+normal*lift,project(point),normal
 
     cards,fibers=Surface(),Surface()
@@ -112,7 +117,7 @@ def refine_brows(c,rig,skin,project,silver=False):
                 a=base+j*9+k
                 face=(a,a+9,a+10,a+1)
                 cards.faces.append(face if sign==1 else tuple(reversed(face)))
-        for _ in range(144 if silver else 88):
+        for _ in range(144 if silver or feminine else 88):
             s=rng.uniform(.015,.94)
             root=rng.uniform(.04,.48)
             ds=rng.uniform(.013,.021)+s*rng.uniform(.027,.040)
@@ -153,3 +158,7 @@ def refine_brows(c,rig,skin,project,silver=False):
         u,v=loop.uv
         loop.uv=((.5+2*u)/(512*factor),(.5+2*v)/(256*factor))
     obj['细丝说明']='独立渐细实体，共用面部插值权重，仅近景保留'
+    if feminine:
+        for lashes in [o for o in c.objects if o.name.startswith('剑修眼睑_')]:
+            for loop in lashes.data.uv_layers.active.data:
+                loop.uv=(1.5/1024,1.5/512)

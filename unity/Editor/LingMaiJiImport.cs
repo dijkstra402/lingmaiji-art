@@ -78,6 +78,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/GOD_RS", "GOD_RS", "蓐收");
     }
 
+    [MenuItem("灵脉纪/导入成女精修底模")]
+    public static void ImportFemale()
+    {
+        ImportAsset("Assets/LingMaiJi/BODY_AdultFemaleRefined", "BODY_AdultFemaleRefined", "成女精修底模");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";

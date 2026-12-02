@@ -127,16 +127,18 @@ def _corneal_offset(x,z,y,cornea):
 
 
 def _closure_depth(point,cornea,skin,rig,sections):
-    if point.y>-.108 or not 1.678<point.z<1.718:
+    height=rig.get('眼睑高度偏移',0.)
+    depth=rig.get('眼睑深度偏移',0.)
+    if point.y>-.108+depth or not 1.678+height<point.z<1.718+height:
         return 0.
     side='L' if point.x>0 else 'R'
     center=rig['眼睑拟合轴心_'+side][0]
-    strength=_smooth((.017-abs(point.x-center))/.004)*_smooth((.020-abs(point.z-1.698))/.008)
+    strength=_smooth((.017-abs(point.x-center))/.004)*_smooth((.020-abs(point.z-1.698-height))/.008)
     if not strength:
         return 0.
     # 内眦下缘固定在泪阜旁，保留前后间距，避免返折的内层与外层贴穿。
     medial=(center-point.x)*(1 if center>0 else -1)
-    strength*=(1-.65*_smooth((medial-.003)/.006)*_smooth((1.700-point.z)/.003))
+    strength*=(1-.65*_smooth((medial-.003)/.006)*_smooth((1.700+height-point.z)/.003))
     original=strength*_corneal_offset(point.x,point.z,point.y,cornea)
     xs,lower,upper=sections[side]
     x=max(xs[0],min(xs[-1],point.x))
@@ -160,7 +162,7 @@ def _sculpt_closure(rig,scene):
     scene.frame_set(1)
     bpy.context.view_layer.update()
     graph=bpy.context.evaluated_depsgraph_get()
-    objects=bpy.data.collections['GOD_ZM'].objects
+    objects=rig.users_collection[0].objects
     body=next(o for o in objects if o.name.startswith('连续人体_'))
     eyes=next(o for o in objects if o.name.startswith('双眼_'))
     lashes=next(o for o in objects if o.name.startswith('剑修眼睑_'))
