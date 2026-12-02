@@ -61,6 +61,7 @@ if args.asset=='jumang':
     probe_bones.extend('wing_'+part+'.'+side for side in ['L','R'] for part in ['root','arm','hand','tip'])
 if args.asset=='rushou':
     probe_bones.extend(['shield_mount.L','balance_beam','balance_pan.L','balance_pan.R'])
+    probe_bones.extend(b.name for b in source_rig.data.bones if b.name.startswith('armor_waist_'))
 probe_labels=['行走','奔跑',god['attack'],'关节检查',*(labels if args.asset in ['jumang','rushou'] else [labels[2]]),'眨眼']
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
@@ -234,6 +235,40 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     expected_counts=catalog['运行时']['层级三角面'] if args.format=='glb' else spec['lodTriangleCounts']
     assert triangles==expected_counts,'实际距离模型与交付清单不一致'
     assert triangles[0]>triangles[1]>triangles[2],'距离层级没有实际减少几何'
+    if args.asset=='rushou':
+        waist_topology=[]
+        for obj in levels:
+            selected=[tuple(t.vertices) for t in obj.data.loop_triangles if obj.data.materials[t.material_index].name.split('.')[0]=='蓐收_深棕鞣革']
+            ids=sorted({i for face in selected for i in face})
+            remap={old:new for new,old in enumerate(ids)}
+            data=bpy.data.meshes.new('实际游戏革鞓叠层孔实测')
+            data.from_pydata([obj.matrix_world@obj.data.vertices[i].co for i in ids],[],[tuple(remap[i] for i in face) for face in selected])
+            volume=bmesh.new()
+            volume.from_mesh(data)
+            bmesh.ops.remove_doubles(volume,verts=list(volume.verts),dist=.0000001)
+            unseen={v for v in volume.verts if v.link_faces}
+            euler=[]
+            while unseen:
+                stack=[unseen.pop()]
+                group=set(stack)
+                while stack:
+                    for edge in stack.pop().link_edges:
+                        other=[v for v in edge.verts if v in unseen]
+                        for v in other:
+                            unseen.remove(v)
+                            group.add(v)
+                            stack.append(v)
+                if min(v.co.z for v in group)<1.020 or max(v.co.z for v in group)>1.080:
+                    continue
+                edges={e for v in group for e in v.link_edges}
+                faces={f for v in group for f in v.link_faces}
+                assert all(e.is_manifold for e in edges),'实际游戏革鞓或革袢有破口'
+                assert sum(f.calc_center_median().dot(f.normal)*f.calc_area()/3 for f in faces)>0,'实际游戏腰带实体朝向反转'
+                euler.append(len(group)-len(edges)+len(faces))
+            volume.free()
+            bpy.data.meshes.remove(data)
+            assert sorted(euler)==[-10,2],'实际游戏三级未保留三组贯穿叠层孔和贴缝革袢：'+str(euler)
+            waist_topology.append({'层级':obj.name,'闭合部件':2,'Euler':sorted(euler),'贯穿双层孔组数':3})
     if args.asset=='jumang':
         for obj in levels:
             leaf_faces=[tuple(t.vertices) for t in obj.data.loop_triangles if obj.data.materials[t.material_index].name=='句芒_春叶叶脉']
@@ -391,5 +426,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     assert abs(max(head)-source_top)<.00005,'角色米制高度偏离实际源文件：'+str((max(head),source_top))
     evaluated.to_mesh_clear()
     reports.append({'标识':asset,'骨骼数':len(rig.data.bones),'层级三角面':triangles,'肩骨与眼睑回读最大误差米':shoulder_error,'回读动作位移米':movements,'眼眶首帧峰值尾帧交面':eye_intersections,'合睑中间帧权重':blink_weights,'微笑嘴角抬升毫米':smile_lift,'口唇首帧峰值尾帧交面':lip_intersections,'腰带以上斜帛逐帧自交':cloth_intersections,'裙片关键姿态自交':skirt_intersections,'结果':'通过'})
+    if args.asset=='rushou':
+        reports[-1]['腰带叠层孔实体']=waist_topology
 (ROOT/'docs'/(title+('导出检查.json' if args.format=='glb' else 'FBX检查.json'))).write_text(json.dumps({'格式':args.format,'资产':reports,'结果':'通过'},ensure_ascii=False,indent=2)+'\n')
 print(title+('与独立武器' if god['weapon'] else '')+'的'+args.format+'实际蒙皮、动作、材质、距离层级和米制检查通过。')

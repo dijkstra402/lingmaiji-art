@@ -370,11 +370,12 @@ public static class VerifyGuardian
         var handDifference = 0f;
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
-        var viewCount = fire ? 35 : 13;
+        var viewCount = fire ? 35 : metal ? 17 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : metal ? "蓐收_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
         {
+            light.transform.rotation = Quaternion.Euler(35, metal && view == 14 ? 325 : 145, 0);
             clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
             aura.gameObject.SetActive(view == 6);
             lod.ForceLOD(view < 3 ? view : 0);
@@ -412,7 +413,7 @@ public static class VerifyGuardian
                 var clip = clips.Single(c => c.name.Contains(new[] { "眨眼", "微笑" }[view - 11]));
                 clip.SampleAnimation(instance, clip.length * .5f);
             }
-            if (view >= 13 && view <= 15)
+            if (fire && view >= 13 && view <= 15)
             {
                 camera.transform.position = new Vector3(-.015f, 1.712f, .56f);
                 camera.transform.LookAt(new Vector3(0, 1.704f, .13f));
@@ -510,6 +511,20 @@ public static class VerifyGuardian
                 camera.fieldOfView = 35;
                 UnityEngine.Object.DestroyImmediate(posed);
             }
+            if (metal && view >= 13)
+            {
+                if (view == 16)
+                {
+                    var run = clips.Single(c => c.name.Contains("奔跑"));
+                    run.SampleAnimation(instance, run.length * .25f);
+                }
+                var waist = instance.GetComponentsInChildren<Transform>(true).Single(t => t.name == "root");
+                var index = Array.IndexOf(levels[0].bones, waist);
+                var center = waist.TransformPoint(levels[0].sharedMesh.bindposes[index].MultiplyPoint3x4(levels[0].transform.InverseTransformPoint(new Vector3(0, 1.050f, 0))));
+                camera.transform.position = center + (view == 15 ? new Vector3(-.02f, .015f, .58f) : new Vector3(view == 14 ? .22f : -.22f, .06f, view == 14 ? -1.10f : 1.10f));
+                camera.transform.LookAt(center + (view == 15 ? Vector3.forward * .13f : Vector3.zero));
+                camera.fieldOfView = 24;
+            }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
             if ((water || wood || metal) && view == 6)
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
@@ -596,7 +611,7 @@ public static class VerifyGuardian
                 Assert.IsTrue(skinDifference > .000001f, "肤质法线没有参与实际面部着色");
                 skin.SetFloat("_BumpScale", strength);
             }
-            if (view == 13)
+            if (fire && view == 13)
             {
                 var eye = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/祝融_赤金眼球.mat");
                 Assert.IsTrue(eye.IsKeywordEnabled("_NORMALMAP") && eye.GetTexture("_BumpMap") != null, "虹膜细纹未进入实际材质");

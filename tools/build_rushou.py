@@ -15,6 +15,7 @@ from geometry import collection
 from guardian_tailoring import bake_shoulders
 from rushou_armor import crown_and_badge,materials
 from rushou_balance import make_balance
+from rushou_belt import tailor_waist
 from rushou_shield import make_shield
 
 
@@ -170,6 +171,7 @@ def main():
     scene,c,rig=prepare()
     identity(c)
     mats=materials(c)
+    tailor_waist(c,rig,mats)
     crown_and_badge(c,rig,mats)
     weapon,_=make_shield(c,rig,mats)
     awake=collection('GOD_RS_AWK')
@@ -199,6 +201,7 @@ def main():
     catalog={'标识':'GOD_RS','名称':'蓐收','属性':'金','定位':'防御','获取':'主线C3神迹任务，五方神任选其一',
              '策划来源':'dijkstra402/xianxia-online@94c86439，原策划第1857及1884行',
              '造型选择':'银发重甲神将、双锋兽耳冠、兽面锻金甲、守衡前臂盾与悬衡金轮',
+             '腰带构造':'三组贯穿叠层调节孔、方衡扣针、双道鞍缝、二十片吊甲革袢及四十枚双端铆接',
              '神技动作':['金身','反锋','天秤'],'觉醒':'玄衡金身（美术命名），共享身体与三关节悬衡',
              '武器':weapon.name,'骨骼数':len(rig.data.bones),'基础网格数':sum(o.type=='MESH' for o in c.objects),
              '闭合链环数':232,'状态':'待近景与动作美术验收'}

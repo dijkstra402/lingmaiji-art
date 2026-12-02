@@ -324,6 +324,7 @@ python3 tools/preview_unity.py --asset jumang
 ```sh
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_rushou.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_rushou.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_rushou_belt.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset rushou --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset rushou --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset rushou --format fbx
@@ -332,6 +333,8 @@ python3 tools/preview_unity.py --asset rushou
 ```
 
 正式游戏文件为 `assets/runtime/gods/GOD_RS.glb` 和 `assets/runtime/weapons/WPN_SH_RS01.glb`，Unity菜单为“灵脉纪/导入蓐收”。盾面及束臂带的实体、实际破损拒绝与恢复、悬衡平衡和切回复位分别检查；`--structure-only` 可快速验证近景几何，不能替代完整动作扫描。
+
+腰带按实际衣甲裁制，包含贯穿叠层的三组调节孔、扣针、革袢、鞍缝和二十片吊甲革袢。第一排裙甲与铰根同步收整，四十个固定端分别跟随腰骨及对应裙甲关节；独立检查两种蒙皮的140个关键姿态、完整衣甲交面、内壁余量和实物端部接触。实际GLB／FBX回读另外验证三档腰带实体与贯穿叠层孔。Unity提供17个静音视角，含正背腰线、扣合和奔跑近景。Blender动作近景可用 `tools/render_guardian.py -- --asset rushou --view belt --pose 奔跑 --frame 7`，同样通过本地Blender运行。
 
 ## 完整范围
 

@@ -94,7 +94,7 @@ def closed(obj):
     return {'名称':obj.name,'闭合部件':len(euler),'Euler':sorted(euler),'三角面':len(faces),'部件内部自交':crossings}
 
 
-parts=[o for o in meshes if o.name.startswith(('蓐收冠_','蓐收饰_','守衡盾_'))]+awake
+parts=[o for o in meshes if o.name.startswith(('蓐收冠_','蓐收饰_','蓐收腰_','蓐收甲_鞶带','守衡盾_'))]+awake
 records=[closed(o) for o in parts]
 by_name={row['名称']:row for row in records}
 assert by_name['蓐收觉醒_二百三十二枚闭合链环']['Euler']==[0]*232,'实际链环没有闭合或环数不符'
@@ -163,7 +163,7 @@ for modifier in list(body.modifiers):
     if modifier.type=='MASK':
         body.modifiers.remove(modifier)
 bpy.context.view_layer.update()
-parts=[o for o in meshes if o.name.startswith(('蓐收衣_','蓐收履_','蓐收冠_','蓐收甲_','蓐收饰_','蓐收发_分束长发','守衡盾_')) and not o.name.startswith('蓐收履_千层纳底.')]
+parts=[o for o in meshes if o.name.startswith(('蓐收衣_','蓐收履_','蓐收冠_','蓐收甲_','蓐收饰_','蓐收腰_','蓐收发_分束长发','守衡盾_')) and not o.name.startswith('蓐收履_千层纳底.')]
 failures=[]
 results=[]
 for linear in [False,True]:
