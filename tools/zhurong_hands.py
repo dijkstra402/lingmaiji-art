@@ -3,7 +3,7 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion,Vector
 from mathutils.bvhtree import BVHTree
 from human_topology import normalized
 
@@ -113,6 +113,60 @@ def refine_hand_weights(body,rig):
     body.select_set(True)
     body['指节权重']='逐指骨链原生平滑，保留原近端承托与四影响，不向邻指增加骨骼影响'
     bpy.context.view_layer.update()
+
+
+def bake_fist(rig,action,scene):
+    """把实际双蒙皮标定的拳形烘成原骨架动作，不保留制作控制器。"""
+    peaks={
+        'finger1-1.R':(0.8119066358,-0.2880229354,-0.4500471354,-0.2351766676),
+        'finger1-2.R':(0.9876883626,0,0,-0.1564344168),
+        'finger1-3.R':(0.9612616897,0,0,-0.2756373286),
+        'finger2-1.R':(0.817437768,0.1193847954,0.05383582041,-0.5609318614),
+        'finger2-2.R':(0.7933533192,0,0,-0.6087614298),
+        'finger2-3.R':(0.8870108128,0,0,-0.4617486298),
+        'finger3-1.R':(0.7894578576,-0.02239827998,-0.03224951774,-0.6125476956),
+        'finger3-2.R':(0.737277329,0,0,-0.6755901575),
+        'finger3-3.R':(0.8870108128,0,0,-0.4617486298),
+        'finger4-1.R':(0.8628213406,-0.08514349163,-0.07563452423,-0.4925132394),
+        'finger4-2.R':(0.7660444379,0,0,-0.6427875757),
+        'finger4-3.R':(0.8191520572,0,0,-0.5735764503),
+        'finger5-1.R':(0.803812623,-0.1574415267,-0.1577566564,-0.5515525937),
+        'finger5-2.R':(0.8191520572,0,0,-0.5735764503),
+        'finger5-3.R':(0.9063077569,0,0,-0.4226182997),
+    }
+    peaks={name:Quaternion(values) for name,values in peaks.items()}
+    rig.animation_data_create()
+    rig.animation_data.action=action
+    rig.animation_data.action_slot=action.slots[0]
+    for bone in rig.pose.bones:
+        if bone.name.startswith(('finger','metacarpal')):
+            bone.rotation_mode='QUATERNION'
+    for frame in range(1,26):
+        scene.frame_set(frame)
+        strength=math.sin((frame-1)/24*math.pi)**2
+        # 四指先收拢，拇指随后覆盖；松开时逆序，避免拇指扫过尚未弯曲的食指。
+        thumb=max(0,(strength-.85)/.15)
+        for name,peak in peaks.items():
+            right=rig.pose.bones[name]
+            right.rotation_quaternion=Quaternion().slerp(peak,thumb if name.startswith('finger1-') else strength)
+            right.keyframe_insert('rotation_quaternion',frame=frame,group=right.name)
+            reference=right.bone.matrix_local.to_quaternion()
+            rotation=reference@right.rotation_quaternion@reference.inverted()
+            axis,angle=rotation.to_axis_angle()
+            left=rig.pose.bones[name[:-1]+'L']
+            reference=left.bone.matrix_local.to_quaternion()
+            left.rotation_quaternion=reference.inverted()@Quaternion((axis.x,-axis.y,-axis.z),angle)@reference
+            left.keyframe_insert('rotation_quaternion',frame=frame,group=left.name)
+        for bone in rig.pose.bones:
+            if bone.name.startswith('metacarpal'):
+                bone.rotation_quaternion=(1,0,0,0)
+                bone.keyframe_insert('rotation_quaternion',frame=frame,group=bone.name)
+    for layer in action.layers:
+        for strip in layer.strips:
+            for curve in strip.channelbag(action.slots[0]).fcurves:
+                if curve.data_path.startswith(('pose.bones["finger','pose.bones["metacarpal')):
+                    for key in curve.keyframe_points:
+                        key.interpolation='LINEAR'
 
 
 def hand_roughness(body,rig,values):

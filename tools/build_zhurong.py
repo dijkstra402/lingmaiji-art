@@ -20,7 +20,7 @@ from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows,refine_identity
 from zhurong_eyes import add_waterline,refine_eyes,refine_lid_volume,refine_orbits
 from zhurong_hair import refine_hair
-from zhurong_hands import refine_hand_detail,refine_hand_weights,refit_hand_joints
+from zhurong_hands import bake_fist,refine_hand_detail,refine_hand_weights,refit_hand_joints
 from zhurong_skin import refine_skin_response
 
 
@@ -177,6 +177,7 @@ def actions(rig,scene):
                 bone=rig.pose.bones['wrist.'+side]
                 bone.rotation_quaternion=(1,0,0,0)
                 bone.keyframe_insert('rotation_quaternion',frame=frame,group=bone.name)
+    bake_fist(rig,bpy.data.actions[rig.name+'_握拳'],scene)
     for label in ['炎爆','火环','焚天']:
         rig.animation_data_clear()
         for frame in range(1,26):

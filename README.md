@@ -237,6 +237,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_identity.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_skin.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hand_fit.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_fist.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
 python3 tools/preview_unity.py --asset zhurong
@@ -262,7 +263,9 @@ Unity合睑法线与切线在导入阶段按实际闭眼姿态离线标定，再
 
 掌指细纹沿实际腕骨与指关节绘制，烘入同一张2048像素法线；三条渐细掌纹与掌背指节浅褶不增加模型面数。十枚连续甲床在既有粗糙度图中保留甲根、主体和游离缘的反射差异。肤质检查另覆盖真实掌指UV、原法线替换后的拒绝与恢复，以及额颊眼周原法线保留；Unity增加掌心和手背近景。Blender可用 `--view hand-palm` 或 `--view hand-back`，游戏文件加 `--format glb`。
 
-祝融指骨关节按实际皮肤截面重新定位，逐指整理原骨链与近端承托的权重。`tests/verify_zhurong_hand_fit.py` 检查制作前后的控制点、UV、面部修形、非手部骨架及权重边界，并检查真实关节中心、四指深屈曲和复位；也支持 `-- --format glb` 或 `-- --format fbx` 回读三级游戏模型。完整握拳的拇指对掌及运动路径仍待打磨，局部屈曲与静态肤质通过不能替代完整动作验收。
+祝融指骨关节按实际皮肤截面重新定位，逐指整理原骨链与近端承托的权重。`tests/verify_zhurong_hand_fit.py` 检查制作前后的控制点、UV、面部修形、非手部骨架及权重边界，并检查真实关节中心、四指深屈曲和复位；也支持 `-- --format glb` 或 `-- --format fbx` 回读三级游戏模型。
+
+完整握拳在原三十处指关节上烘焙四指收拢、拇指覆盖及逆序松开，双手按真实静止骨架镜像。`tests/verify_zhurong_fist.py` 对源双蒙皮及实际游戏三级模型逐半帧检查完整双手自交、指腹潜入、贴掌与相邻指身间隙、拇指近节贴合、首尾和切换复位；也支持 `-- --format glb` 或 `-- --format fbx`。先运行源检查生成十处末节关节相对腕骨的位移参照，再导出、运行游戏回读和Unity静音预览。Unity另核对源姿态与实际动作，提供握合手背、掌侧和中途三处近景。握拳检查不能替代角色整体比例、筋腱与场景效果的最终美术验收。
 
 ## 仙府青瓷盖碗
 

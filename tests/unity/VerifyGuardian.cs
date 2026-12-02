@@ -121,7 +121,7 @@ public static class VerifyGuardian
         var anchors = hinges.Select(b => b.localPosition).ToArray();
         var restRotations = hinges.Select(b => b.localRotation).ToArray();
         var hingeMovement = 0f;
-        foreach (var label in skills.Concat(new[] { "奔跑", "关节检查", "眨眼" }))
+        foreach (var label in skills.Concat(new[] { "奔跑", "关节检查", "眨眼" }).Concat(fire ? new[] { "握拳" } : Array.Empty<string>()))
         {
             var clip = clips.Single(c => c.name.Contains(label));
             foreach (var level in levels)
@@ -151,6 +151,10 @@ public static class VerifyGuardian
         }
         if (asset == "GOD_ZM")
             Assert.IsTrue(hingeMovement > 5, "腰甲铰链约束没有烘焙到实际动作");
+        var fistTipMovement = 0f;
+        var fistJointMovement = 0f;
+        var fistReturnError = 0f;
+        var fistReferenceError = 0f;
         if (fire)
         {
             var palms = instance.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("fx_palm.")).ToArray();
@@ -164,6 +168,34 @@ public static class VerifyGuardian
                 var start = palms.Select(p => p.position).ToArray();
                 clip.SampleAnimation(instance, clip.length * .5f);
                 Assert.IsTrue(palms.Select((p, i) => Vector3.Distance(p.position, start[i])).Min() > .03f, "实际神技没有驱动掌心挂点：" + label);
+            }
+            var fist = clips.Single(c => c.name.Contains("握拳"));
+            var fingers = levels[0].bones.Where(b => b.name.StartsWith("finger", StringComparison.Ordinal)).ToArray();
+            Assert.AreEqual(30, fingers.Length, "完整握拳缺少三十处真实指关节");
+            var tips = fingers.Where(b => b.name.Contains("-3.")).ToArray();
+            var wrists = tips.Select(b => levels[0].bones.Single(w => w.name == "wrist." + b.name.Last())).ToArray();
+            fist.SampleAnimation(instance, 0);
+            var openRotations = fingers.Select(b => b.localRotation).ToArray();
+            var openTips = tips.Select((b, i) => Quaternion.Inverse(wrists[i].rotation) * (b.position - wrists[i].position)).ToArray();
+            fist.SampleAnimation(instance, fist.length * .5f);
+            fistJointMovement = fingers.Select((b, i) => Quaternion.Angle(openRotations[i], b.localRotation)).Min();
+            var tipMovement = tips.Select((b, i) => Vector3.Distance(openTips[i], Quaternion.Inverse(wrists[i].rotation) * (b.position - wrists[i].position))).ToArray();
+            fistTipMovement = tipMovement.Min();
+            Assert.IsTrue(fistJointMovement > 5, "握拳没有驱动全部实际指关节");
+            // 关节起点可绕原位旋转，位移须对照同一源姿态，不能把它当作指尖设统一行程。
+            for (var i = 0; i < tips.Length; i++)
+            {
+                var expected = float.Parse(Environment.GetEnvironmentVariable("LINGMAIJI_FIST_" + tips[i].name), System.Globalization.CultureInfo.InvariantCulture);
+                var error = Mathf.Abs(tipMovement[i] - expected);
+                fistReferenceError = Mathf.Max(fistReferenceError, error);
+                Assert.IsTrue(error < .0005f, "实际握拳末节偏离源姿态：" + tips[i].name + "，实际米 " + tipMovement[i] + "，源米 " + expected);
+            }
+            foreach (var reset in new[] { fist, clips.Single(c => c.name.Contains("站立")) })
+            {
+                reset.SampleAnimation(instance, reset == fist ? fist.length : 0);
+                var error = fingers.Select((b, i) => Quaternion.Angle(openRotations[i], b.localRotation)).Max();
+                fistReturnError = Mathf.Max(fistReturnError, error);
+                Assert.IsTrue(error < .01f, "握拳首尾或切回站立残留指节旋转");
             }
         }
         var eyelids = levels[0].bones.Where(b => b.name.StartsWith("orbicularis03.") || b.name.StartsWith("orbicularis04.")).ToArray();
@@ -265,7 +297,7 @@ public static class VerifyGuardian
         var surfaceDifference = 0f;
         var eyeDifference = 0f;
         var handDifference = 0f;
-        var viewCount = fire ? 32 : 13;
+        var viewCount = fire ? 35 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -375,6 +407,11 @@ public static class VerifyGuardian
                 camera.transform.LookAt(new Vector3(0, 1.665f, view == 28 ? 0 : .06f));
                 camera.fieldOfView = 23;
             }
+            if (view >= 32)
+            {
+                var clip = clips.Single(c => c.name.Contains("握拳"));
+                clip.SampleAnimation(instance, clip.length * (view == 34 ? 10.5f / 24f : .5f));
+            }
             if (view >= 30)
             {
                 var joints = instance.GetComponentsInChildren<Transform>(true);
@@ -395,7 +432,7 @@ public static class VerifyGuardian
                     if (influence > .1f)
                         bounds.Encapsulate(levels[0].transform.TransformPoint(vertices[i]));
                 }
-                camera.transform.position = bounds.center + (dorsal * (view == 30 ? -1 : 1) + forward * .12f + across * .12f).normalized * .56f;
+                camera.transform.position = bounds.center + (dorsal * (view == 30 || view == 32 ? -1 : 1) + forward * .12f + across * .12f).normalized * (view >= 32 ? .46f : .56f);
                 camera.transform.LookAt(bounds.center);
                 camera.fieldOfView = 35;
                 UnityEngine.Object.DestroyImmediate(posed);
@@ -510,6 +547,10 @@ public static class VerifyGuardian
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"分区肤质像素差异\": " + surfaceDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"掌指法线像素差异\": " + handDifference.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"握拳末节最小位移米\": " + fistTipMovement.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"握拳最小指节转角度\": " + fistJointMovement.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"握拳复位最大误差度\": " + fistReturnError.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"握拳末节位移最大参考误差米\": " + fistReferenceError.ToString(cultureInfo) + ",\n" : "") +
             "  \"静音\": true,\n" +
             "  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, title + "Unity检查.json"), report);

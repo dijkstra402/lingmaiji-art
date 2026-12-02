@@ -49,6 +49,10 @@ if args.asset!='emei':
     refs=json.loads((ROOT/'docs'/(title+'头脸检查.json')).read_text())['眨眼关节峰值']
     for bone,pose in refs.items():
         env['LINGMAIJI_BLINK_'+bone]=str(pose['局部转角度'])+','+str(pose['轴心位移米'])
+if args.asset=='zhurong':
+    refs=json.loads((ROOT/'docs/祝融握拳源检查.json').read_text())['末节关节相对腕骨位移米']
+    for bone,distance in refs.items():
+        env['LINGMAIJI_FIST_'+bone]=str(distance)
 print('正在使用本机 Unity 静音检查三级模型、材质和动作。',flush=True)
 subprocess.run([str(args.unity),'-batchmode','-quit','-projectPath',str(project),'-executeMethod',checker+'.Run','-logFile',str(log)],env=env,check=True)
 data=json.loads(report.read_text())
