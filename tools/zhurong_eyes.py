@@ -1,14 +1,73 @@
-"""制作赤金虹膜、静止上睑与沿眼眶平顺闭合的睑板体积。"""
+"""制作眼眶与睑颊过渡、赤金虹膜及沿眼球闭合的睑板体积。"""
 import math
 
 import bpy
 import numpy as np
 from mathutils import Quaternion,Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
+from eye_surface import eye_sampler
 from geometry import Surface
 from guardian_eyelids import _posed_vertices,_visible_sections
 from human_topology import normalized
+
+
+def refine_orbits(body,eyes,rig):
+    graph=bpy.context.evaluated_depsgraph_get()
+    skin=BVHTree.FromObject(body,graph)
+    sample=eye_sampler(eyes,graph)
+    sections={}
+    for side in ['L','R']:
+        rows=_visible_sections(rig.data.bones['eye.'+side].head_local,skin,sample)
+        sections[side]=([x for x,_,_ in rows],[lo.z for _,lo,_ in rows])
+    mesh=bpy.data.meshes.new('眼眶外层临时曲面')
+    original=np.asarray([v.co[:] for v in body.data.vertices])
+    mesh.from_pydata(original,[],[tuple(p.vertices) for p in body.data.polygons])
+    surface=bpy.data.objects.new('眼眶外层临时曲面',mesh)
+    bpy.context.scene.collection.objects.link(surface)
+    group=surface.vertex_groups.new(name='睑颊与外眦过渡')
+    for vertex in mesh.vertices:
+        p=vertex.co
+        if p.y>=-.130 or vertex.normal.y>=-.3:
+            continue
+        xs,zs=sections['L' if p.x>0 else 'R']
+        lower=float(np.interp(p.x,xs,zs))
+        weight=1.
+        for value in [(p.x-xs[0]+.005)/.007,(xs[-1]+.008-p.x)/.008,
+                      (p.z-1.672)/.007,(lower-.0008-p.z)/.005]:
+            t=max(0,min(1,value))
+            weight*=t*t*(3-2*t)
+        outer=xs[-1] if p.x>0 else xs[0]
+        corner=float(np.interp(outer,xs,zs))
+        field=1-((abs(p.x)-abs(outer)-.003)/.012)**2-((p.z-corner-.006)/.010)**2
+        corner_weight=1.
+        for value in [(abs(p.x)-abs(outer)+.001)/.005,(p.z-corner-.0015)/.004,field]:
+            t=max(0,min(1,value))
+            corner_weight*=t*t*(3-2*t)
+        weight=max(weight,corner_weight*.8)
+        if weight>0:
+            group.add([vertex.index],weight,'REPLACE')
+    modifier=surface.modifiers.new('睑颊与外眦体积整理','SMOOTH')
+    modifier.vertex_group=group.name
+    modifier.factor=.60
+    modifier.iterations=12
+    bpy.context.view_layer.objects.active=surface
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    shift=np.asarray([v.co[:] for v in mesh.vertices])-original
+    # 中立与闭眼共享同一静止差量，接触边界和眼窝返折不参与平滑。
+    for key in body.data.shape_keys.key_blocks:
+        points=np.asarray([v.co[:] for v in key.data])
+        key.data.foreach_set('co',(points+shift).astype(np.float32).ravel())
+    body.data.vertices.foreach_set('co',(original+shift).astype(np.float32).ravel())
+    body.data.update()
+    body['眼周静止修形点数']=int(np.count_nonzero(np.linalg.norm(shift,axis=1)>1e-6))
+    body['眼周最大静止修形米']=float(np.linalg.norm(shift,axis=1).max())
+    body['眼周造型']='下睑沿实际接触边界淡出，柔化睑颊团块与外眦上方尖折，内侧返折保持'
+    bpy.data.objects.remove(surface,do_unlink=True)
+    bpy.data.meshes.remove(mesh)
+    bpy.context.view_layer.objects.active=body
+    bpy.context.view_layer.update()
 
 
 def refine_eyes(c,rig):
@@ -24,7 +83,7 @@ def refine_eyes(c,rig):
                 continue
             weight=sum(g.weight for g in vertex.groups if obj.vertex_groups[g.group].name=='orbicularis03.'+side)
             across=max(0,min(1,(.019-abs(offset.x))/.006))
-            angle=.055*weight*across*across*(3-2*across)
+            angle=.090*weight*across*across*(3-2*across)
             points[vertex.index]=(center+Quaternion((1,0,0),angle)@offset)[:]
         mesh.vertices.foreach_set('co',points.ravel())
         mesh.shape_keys.key_blocks['基形'].data.foreach_set('co',points.ravel())
@@ -242,8 +301,6 @@ def closure_shape(obj,target,rig,graph):
 
 
 def add_waterline(c,rig,donor,project,skin):
-    from eye_surface import eye_sampler
-
     body=next(o for o in c.objects if o.name.startswith('连续人体_'))
     eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
     graph=bpy.context.evaluated_depsgraph_get()

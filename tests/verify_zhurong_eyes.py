@@ -17,6 +17,7 @@ from build_bodies import rotate_world
 from guardian_playback import lod_meshes,play_action
 from runtime_emei import apply_surface_modifiers,disconnect_fbx_bones,restore_blink
 from zhurong_face import refine_identity
+from zhurong_eyes import refine_orbits
 
 parser=argparse.ArgumentParser(description='祝融真实虹膜与眼睑检查')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
@@ -43,17 +44,71 @@ def check_lid_profile(tree,head):
     return {'断面数':12,'每断面采样数':61,'最大曲面残差毫米':round(residual*1000,4),'每四分之一毫米最大反向起伏毫米':round(reverse*1000,4)}
 
 
+def check_orbit_profile(tree,head):
+    direction=(head.to_3x3()@Vector((0,1,0))).normalized()
+    residual=0.
+    z=np.linspace(1.675,1.691,65)
+    parameter=(z-z[0])/(z[-1]-z[0])
+    for sign in [-1,1]:
+        for x in [.022,.028,.034,.040,.046]:
+            origins=[head@Vector((sign*x,-.35,float(height))) for height in z]
+            hits=[tree.ray_cast(origin,direction,.6)[0] for origin in origins]
+            assert all(hit is not None for hit in hits),'睑颊断面缺少实际皮肤'
+            depths=np.array([(hit-origin).dot(direction) for hit,origin in zip(hits,origins)])
+            fit=np.polyval(np.polyfit(parameter,depths,3),parameter)
+            residual=max(residual,float(abs(depths-fit).max()))
+    assert residual<.00020,'下睑团块或睑颊急折超过近景限值：'+str(residual)
+    return {'断面数':10,'每断面采样数':65,'最大曲面残差毫米':round(residual*1000,4)}
+
+
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_镇脉神将.blend'))
+    bpy.context.window.scene=bpy.data.scenes['镇脉神将_编辑']
     old=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('连续人体_'))
     refine_identity(old)
+    old_eyes=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('双眼_'))
+    old_rig=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.type=='ARMATURE')
+    old_rig.animation_data_clear()
+    old_rig['合睑贴合']=0.
+    for bone in old_rig.pose.bones:
+        bone.matrix_basis.identity()
+    bpy.context.view_layer.update()
+    before=np.asarray([v.co[:] for v in old.data.vertices])
+    before_normals=np.asarray([v.normal[:] for v in old.data.vertices])
+    before_keys={k.name:np.asarray([v.co[:] for v in k.data]) for k in old.data.shape_keys.key_blocks}
+    refine_orbits(old,old_eyes,old_rig)
+    after=np.asarray([v.co[:] for v in old.data.vertices])
+    after_keys={k.name:np.asarray([v.co[:] for v in k.data]) for k in old.data.shape_keys.key_blocks}
+    shift=np.linalg.norm(after-before,axis=1)
+    assert 150<int(np.count_nonzero(shift>1e-6))<400 and .0006<shift.max()<.002,'眼周没有实际修形或改动过量'
+    protected=(before[:,2]<=1.672)|(before[:,2]>=1.723)|(abs(before[:,0])>=.070)|(before[:,1]>=-.130)|(before_normals[:,1]>.1)
+    assert np.array_equal(before[protected],after[protected]),'静止眼周修形改动了身体、眉额或眼窝返折'
+    assert all(np.max(abs((after_keys[name]-after)-(before_keys[name]-before)))<1e-6 for name in before_keys),'眼周静止修形改动了相对合睑差量'
+    for recovered in [False,True]:
+        saved_keys=after_keys if recovered else before_keys
+        old.data.vertices.foreach_set('co',(after if recovered else before).astype(np.float32).ravel())
+        for key in old.data.shape_keys.key_blocks:
+            key.data.foreach_set('co',saved_keys[key.name].astype(np.float32).ravel())
+        old.data.update()
+        bpy.context.view_layer.update()
+        tree=BVHTree.FromObject(old,bpy.context.evaluated_depsgraph_get())
+        head=old_rig.pose.bones['head'].matrix@old_rig.data.bones['head'].matrix_local.inverted()
+        if recovered:
+            check_orbit_profile(tree,head)
+            continue
+        rejected=False
+        try:
+            check_orbit_profile(tree,head)
+        except AssertionError as error:
+            rejected='下睑团块' in str(error)
+        assert rejected,'实际回退原下睑笼形没有被拒绝'
+    report['下睑旧笼形拒绝与恢复']='通过'
+    report['眼周静止修形']={'控制点数':int(np.count_nonzero(shift>1e-6)),'最大位移毫米':round(float(shift.max()*1000),4),'相对合睑差量保持':'通过'}
     old_base=np.array([v.co[:] for v in old.data.vertices])
     old_normals=np.array([v.normal[:] for v in old.data.vertices])
     old_peak=np.array([v.co[:] for v in old.data.shape_keys.key_blocks['合睑贴合'].data])
-    old_eyes=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('双眼_'))
     old_eye_points=np.array([v.co[:] for v in old_eyes.data.vertices])
     old_uv=np.array([loop.uv[:] for loop in old_eyes.data.uv_layers.active.data])
-    old_rig=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.type=='ARMATURE')
     play_action(old_rig,[old],'眨眼','source')
     bpy.context.scene.frame_set(13)
     bpy.context.view_layer.update()
@@ -205,6 +260,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         reset()
         selections={}
         eye_uvs=[]
+        orbit_faces=[]
         for kind,obj in [('skin',skin),('eye',eyes),('lining',lining)]+([('lash',lashes if args.format=='source' else skin)] if level==0 else []):
             evaluated=obj.evaluated_get(graph)
             mesh=evaluated.to_mesh()
@@ -215,7 +271,10 @@ for linear in ([False,True] if args.format=='source' else [True]):
                 points=[mesh.vertices[i].co for i in tri.vertices]
                 material=obj.data.materials[tri.material_index].name
                 if kind=='skin':
-                    if (args.format=='source' or material=='祝融_皮肤') and all(abs(p.x)<.064 and p.y<-.105 and 1.671<p.z<1.733 for p in points):
+                    if args.format!='source' and material!='祝融_皮肤':
+                        continue
+                    orbit_faces.append(tuple(tri.vertices))
+                    if min(p.x for p in points)<.074 and max(p.x for p in points)>-.074 and min(p.y for p in points)<-.102 and min(p.z for p in points)<1.738 and max(p.z for p in points)>1.668:
                         faces.append(tuple(tri.vertices))
                     continue
                 if kind=='lining':
@@ -253,6 +312,11 @@ for linear in ([False,True] if args.format=='source' else [True]):
         ids=selections['skin'][1]
         _,weld=np.unique(np.round(rests[skin][ids],7),axis=0,return_inverse=True)
         neighbours=[set(row) for row in weld[selections['skin'][2]]]
+        # 中立睑颊读取完整皮肤，远景跨界三角面不受旧睑裂窗口裁切。
+        orbit_ids,orbit_indices=np.unique(orbit_faces,return_inverse=True)
+        orbit=BVHTree.FromPolygons(rests[skin][orbit_ids],orbit_indices.reshape(-1,3),all_triangles=True)
+        head=rig.matrix_world@rig.pose.bones['head'].matrix@rig.data.bones['head'].matrix_local.inverted()@rig.matrix_world.inverted()
+        orbit_profile=check_orbit_profile(orbit,head)
         eye_ids=selections['eye'][1]
         eye_faces=selections['eye'][2]
         eye_points=rests[eyes][eye_ids]
@@ -336,9 +400,22 @@ for linear in ([False,True] if args.format=='source' else [True]):
         assert counts[0]==counts[-1],'眨眼结束后睑裂未复位'
         assert max(np.diff(counts[1:6]))<=5 and min(np.diff(counts[5:10]))>=-5,'逐帧闭合过程反复露眼：'+str(counts)
         assert outer_gap<.001,'睑缘湿线明显悬离皮肤：'+str(outer_gap)
+        expression_poses=0
+        for label in ['微笑','凝神']:
+            play_action(rig,parts,label,args.format)
+            for frame in [1,7,13,19,25]:
+                bpy.context.scene.frame_set(frame)
+                bpy.context.view_layer.update()
+                skin_ids=selections['skin'][1]
+                face=BVHTree.FromPolygons(coordinates(skin)[skin_ids],selections['skin'][2],all_triangles=True)
+                intersections=sum(a<b and neighbours[a].isdisjoint(neighbours[b]) for a,b in face.overlap(face))
+                assert intersections==0,f'{args.format} {linear} {level} {label} {frame} 睑颊或外眼角自交'
+                expression_poses+=1
+            reset()
+            assert np.max(abs(coordinates(skin)-rests[skin]))<1e-6,'眼周表情切回中立后没有复位'
         reset()
         assert np.max(abs(coordinates(eyes)[eye_ids]-gaze))<1e-6,'切回中立后眼球未复位'
-        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'闭眼上睑断面':lid_profile,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'睫毛根部最大离肤毫米':round(root_gap*1000,4),'睫毛最大离肤毫米':round(lash_gap*1000,4),'转眼与复位':'通过'})
+        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'中立睑颊断面':orbit_profile,'闭眼上睑断面':lid_profile,'表情皮肤检查姿态':expression_poses,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'睫毛根部最大离肤毫米':round(root_gap*1000,4),'睫毛最大离肤毫米':round(lash_gap*1000,4),'转眼与复位':'通过'})
         print('已通过眼部蒙皮检查：'+str(report['蒙皮检查'][-1]),flush=True)
 report['结果']='通过'
 (ROOT/'docs'/('祝融眼部'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
