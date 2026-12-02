@@ -17,7 +17,7 @@ from geometry import Surface,collection
 from guardian_tailoring import bake_shoulders
 from guardian_eyelids import normalize_blink_control
 from zhurong_costume import costume,materials,ornaments,reference
-from zhurong_face import refine_brows
+from zhurong_face import refine_brows,refine_identity
 from zhurong_eyes import add_waterline,refine_eyes
 from zhurong_hair import refine_hair
 
@@ -85,7 +85,7 @@ def paint_skin(body):
     shader=material.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Roughness'].default_value=.60
     for item in body.data.color_attributes['面部艺术色'].data:
-        item.color=(*[v*f for v,f in zip(item.color[:3],(.96,.92,.86))],1)
+        item.color=(*[v*f for v,f in zip(item.color[:3],(.88,.78,.66))],1)
     y,x=np.mgrid[:1024,:1024]/1024
     x=(x-.5)*.30
     z=1.10+y*.44
@@ -266,6 +266,7 @@ def awakening(c,rig,mats):
 
 def main(sculpt=False):
     scene,c,rig,body=prepare()
+    refine_identity(body)
     paint_skin(body)
     refine_eyes(c,rig)
     mats=materials()
@@ -304,7 +305,7 @@ def main(sculpt=False):
     bpy.data.orphans_purge(do_recursive=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/灵脉纪_祝融.blend'),compress=True)
     catalog={'标识':'GOD_ZR','名称':'祝融','属性':'火','定位':'输出','获取':'主线C3神迹任务，五方神任选其一',
-             '造型选择':'露臂火祭斜帛、朱黑分片祭衣、赤铜护臂、七焰束冠、炭布火祭履与火脉彩绘',
+             '造型选择':'独立下颌颧颊与暖麦肤色，露臂火祭斜帛、朱黑分片祭衣、赤铜护臂、七焰束冠、炭布火祭履与火脉彩绘',
              '骨骼数':len(rig.data.bones),'基础网格数':len([o for o in c.objects if o.type=='MESH']),
              '神技动作':['炎爆','火环','焚天'],'觉醒':'焚天真身，三重焰翼共享身体','武器':None,
              '施法挂点':['fx_palm.L','fx_palm.R'],'状态':'待近景与动作美术验收'}

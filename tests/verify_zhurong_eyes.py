@@ -16,6 +16,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 from build_bodies import rotate_world
 from guardian_playback import lod_meshes,play_action
 from runtime_emei import apply_surface_modifiers,disconnect_fbx_bones,restore_blink
+from zhurong_face import refine_identity
 
 parser=argparse.ArgumentParser(description='祝融真实虹膜与眼睑检查')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
@@ -24,6 +25,7 @@ report={'格式':args.format,'蒙皮检查':[]}
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_镇脉神将.blend'))
     old=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('连续人体_'))
+    refine_identity(old)
     old_base=np.array([v.co[:] for v in old.data.vertices])
     old_peak=np.array([v.co[:] for v in old.data.shape_keys.key_blocks['合睑贴合'].data])
     old_eyes=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('双眼_'))

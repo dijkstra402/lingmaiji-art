@@ -236,7 +236,7 @@ public static class VerifyGuardian
         var emissionDifference = 0f;
         var skinDifference = 0f;
         var eyeDifference = 0f;
-        var viewCount = fire ? 28 : 13;
+        var viewCount = fire ? 30 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -333,12 +333,18 @@ public static class VerifyGuardian
                 camera.transform.LookAt(new Vector3(0, .70f, 0));
                 camera.fieldOfView = 24;
             }
-            if (view >= 25)
+            if (view >= 25 && view <= 27)
             {
                 var ankle = instance.GetComponentsInChildren<Transform>(true).Single(t => t.name == "foot.R").position;
                 camera.transform.position = ankle + (view == 27 ? new Vector3(-.12f, .08f, .58f) : new Vector3(-.22f, .13f, view == 25 ? 1f : -1f));
                 camera.transform.LookAt(ankle + (view == 27 ? new Vector3(0, -.035f, .10f) : new Vector3(0, .076f, .04f)));
                 camera.fieldOfView = 24;
+            }
+            if (view >= 28)
+            {
+                camera.transform.position = view == 28 ? new Vector3(0, 1.69f, .69f) : new Vector3(-.95f, 1.69f, .16f);
+                camera.transform.LookAt(new Vector3(0, 1.665f, view == 28 ? 0 : .06f));
+                camera.fieldOfView = 23;
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;

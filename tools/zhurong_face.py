@@ -1,9 +1,36 @@
-"""沿眉骨梳理疏密渐变的火神眉毛，近景细丝与远景裁切共用一张图。"""
+"""塑造火神的下颌与颧颊骨相，沿眉骨梳理疏密渐变眉毛。"""
 import math
 
 import bpy
 import numpy as np
 from geometry import Surface
+
+
+def refine_identity(body):
+    mesh=body.data
+    base=np.asarray([v.co[:] for v in mesh.vertices])
+    x,y,z=base.T
+    ax=abs(x)
+    influence=np.ones(len(base))
+    for field in [(-.075-y)/.045,(z-1.575)/.025,(1.755-z)/.020,
+                  np.maximum((abs(ax-.033)-.028)/.010,(abs(z-1.7025)-.031)/.012),
+                  np.maximum((ax-.044)/.012,(abs(z-1.620)-.027)/.012)]:
+        t=np.clip(field,0,1)
+        influence*=t*t*(3-2*t)
+    jaw=np.exp(-((z-1.600)/.030)**2)*np.clip((ax-.020)/.035,0,1)
+    cheek=np.exp(-((ax-.061)/.019)**2-((z-1.657)/.022)**2)
+    arch=np.exp(-((ax-.064)/.021)**2-((z-1.676)/.016)**2)
+    bridge=np.exp(-(x/.015)**2-((z-1.671)/.035)**2)
+    shift=np.column_stack((np.sign(x)*(.0045*jaw+.0006*arch-.0008*cheek),
+                           .0018*cheek-.0012*arch-.0013*bridge-.0007*jaw,
+                           -.0008*jaw))*influence[:,None]
+    # 同一骨相差量同时作用于中立和合睑笼形，保留原来的闭眼接触。
+    for key in mesh.shape_keys.key_blocks:
+        points=np.asarray([v.co[:] for v in key.data])
+        key.data.foreach_set('co',(points+shift).astype(np.float32).ravel())
+    mesh.vertices.foreach_set('co',(base+shift).astype(np.float32).ravel())
+    mesh.update()
+    body['头脸造型']='宽下颌、颧颊转折和鼻梁承托，眼睑与口唇核心保留连续拓扑'
 
 
 def refine_brows(c,rig,skin,project):
@@ -60,8 +87,8 @@ def refine_brows(c,rig,skin,project):
     eye=rig.data.bones['eye.L'].head_local.lerp(rig.data.bones['eye.R'].head_local,.5)
 
     def sample(sign,s,v,lift):
-        width=.0003+.0055*math.sin(math.pi*(.02+.96*s))**.70*(1-.38*s)
-        z=eye.z+.021+.009*s+.0018*math.sin(math.pi*s)+(v-.5)*width
+        width=.0003+.0070*math.sin(math.pi*(.02+.96*s))**.70*(1-.38*s)
+        z=eye.z+.0192+.009*s+.0018*math.sin(math.pi*s)+(v-.5)*width
         point,normal,_,_=skin.ray_cast((sign*(.012+.060*s),-.35,z),(0,1,0),.6)
         return point+normal*lift,project(point),normal
 

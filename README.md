@@ -217,6 +217,8 @@ python3 tools/preview_unity.py --asset earthgod
 
 火祭履每侧保留炭布靴身、千层纳底、皮包头、朱绢后襟、折口、压边及两组实体针脚。长裤在靴口内真实收口，覆盖区共用小腿承托；鞋底按完整下足包络制作，纳底针脚实际嵌入外沿。`tests/verify_zhurong_footwear.py` 检查薄壁、真实靴口封堵后的拒绝与恢复、鞋头覆盖、针脚接触及两种源蒙皮共80个姿态；加 `-- --format glb` 或 `-- --format fbx` 回读三级鞋履与完整长裤。近景入口为 `tools/render_guardian.py -- --asset zhurong --view footwear` 或 `--view footwear-back`，游戏文件加 `--format glb`。
 
+祝融在同一连续拓扑上独立整理下颌和颧颊，眉形中线降低1.8毫米、宽度主幅增至7毫米，肤色沿用原图并调整为暖麦色。`tests/verify_zhurong_identity.py` 对照真实原始拓扑、UV、全部笼形差量和艺术色，覆盖合睑损坏后的拒绝与恢复、五种表情及0／10／20度张口；加 `-- --format glb` 或 `-- --format fbx` 回读三级实际下颌轮廓与表情自交。骨相和眉形检查通过后，闭眼上睑的外观仍保留待打磨状态。
+
 七焰冠采用1.1毫米薄壁与真实镂空，金丝在焰尖前收口，额心丹焰保留刻面石体和闭合镶口；十二枚鎏钉贴合冠箍外表面。五件冠饰共用原有头骨和材质，三档距离模型均检查通孔、闭合结构及转头复位。源和实际游戏近景可用 `tools/render_guardian.py -- --asset zhurong --view crown`，游戏文件加 `--format glb`。
 
 在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
@@ -232,6 +234,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hair.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_eyes.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_identity.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
 python3 tools/preview_unity.py --asset zhurong
