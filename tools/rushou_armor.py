@@ -8,18 +8,37 @@ from mathutils import Matrix,Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import interpolate_bezier
 
-from geometry import Surface,ellipsoid,stroke
+from geometry import Surface
+from rushou_relief import beast
 from zhurong_bracer import forge_copper
+
+
+def worked_surface(material,roughness):
+    shader=material.node_tree.nodes.get('Principled BSDF')
+    rng=np.random.default_rng(7319)
+    frequency=np.fft.fftfreq(512)[:,None]**2+np.fft.rfftfreq(512)[None,:]**2
+    field=np.fft.irfft2(np.fft.rfft2(rng.normal(size=(512,512)))*np.exp(-frequency/.0015),s=(512,512),axes=(0,1))
+    field/=field.std()
+    brush=np.fft.irfft2(np.fft.rfft2(rng.normal(size=(512,512)))*np.exp(-np.fft.fftfreq(512)[:,None]**2/.00025),s=(512,512),axes=(0,1))
+    brush/=brush.std()
+    rgba=np.ones((512,512,4),dtype=np.float32)
+    rgba[:,:,:3]=np.clip(roughness+.026*field+.006*brush,roughness-.10,roughness+.10)[:,:,None]
+    image=bpy.data.images.new(material.name+'_锻磨粗糙度',512,512,alpha=False)
+    image.colorspace_settings.name='Non-Color'
+    image.pixels.foreach_set(rgba.ravel())
+    image.pack()
+    texture=material.node_tree.nodes.new('ShaderNodeTexImage')
+    texture.image=image
+    material.node_tree.links.new(texture.outputs['Color'],shader.inputs['Roughness'])
 
 
 def materials(c):
     mats={}
     for key,old,label,color,roughness,metal in [
-        ('metal','镇脉_旧铜甲','蓐收_锻金甲',(.30,.22,.070),.42,.82),
-        ('gold','镇脉_鎏金边','蓐收_浅鎏金',(.42,.30,.12),.43,.78),
-        ('dark','镇脉_玄漆','蓐收_玄铁深槽',(.018,.023,.028),.45,.64),
-        ('leather','镇脉_鞣革','蓐收_深棕鞣革',(.035,.022,.014),.78,0),
-        ('jade','玄冥_玄水青玉','蓐收_琥珀玉',(.34,.17,.045),.27,.08)]:
+        ('metal','镇脉_旧铜甲','蓐收_锻金甲',(.24,.17,.070),.51,.82),
+        ('gold','镇脉_鎏金边','蓐收_浅鎏金',(.34,.24,.11),.36,.78),
+        ('dark','镇脉_玄漆','蓐收_玄铁深槽',(.018,.023,.028),.54,.64),
+        ('leather','镇脉_鞣革','蓐收_深棕鞣革',(.035,.022,.014),.78,0)]:
         mat=bpy.data.materials[old]
         mat.name=label
         shader=mat.node_tree.nodes.get('Principled BSDF')
@@ -28,6 +47,8 @@ def materials(c):
         shader.inputs['Base Color'].default_value=(*color,1)
         shader.inputs['Roughness'].default_value=roughness
         shader.inputs['Metallic'].default_value=metal
+        if key in ['metal','gold','dark']:
+            worked_surface(mat,roughness)
         if shader.inputs['Base Color'].is_linked:
             image=shader.inputs['Base Color'].links[0].from_node.image
             rgba=np.asarray(image.pixels[:],dtype=np.float32).reshape(image.size[1],image.size[0],4)
@@ -81,66 +102,6 @@ def finish(obj,matrix):
     bm.free()
     obj.data.update()
     return obj
-
-
-def beast(c,mats,prefix,matrix,scale,rig=None,bone=None):
-    row={bone:1} if rig else {}
-    objects=[]
-    cheek=Surface()
-    contour=[(-.075,.055),(-.045,.060),(-.027,.043),(0,.058),(.027,.043),(.045,.060),(.075,.055),(.088,.027),(.078,-.022),(.054,-.053),(.022,-.068),(-.022,-.068),(-.054,-.053),(-.078,-.022),(-.088,.027)]
-    for depth in [.004,-.008]:
-        for x,z in contour:
-            cheek.vertex((x,depth,z),row,(x/.20+.5,z/.16+.5))
-    n=len(contour)
-    cheek.faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-    obj=cheek.build(prefix+'_折角兽面底甲',c,mats['metal'],rig)
-    bevel=obj.modifiers.new('兽面圆钝锻边','BEVEL')
-    bevel.width=.0015
-    bevel.segments=3
-    if rig:
-        bpy.context.view_layer.objects.active=obj
-        bpy.ops.object.modifier_move_up(modifier=bevel.name)
-    objects.append(obj)
-    brows=Surface()
-    whiskers=Surface()
-    teeth=Surface()
-    for sign in [-1,1]:
-        rings=[]
-        for j in range(33):
-            t=j/32
-            p=Vector((sign*(.016+.057*t),-.014-.008*math.sin(t*math.pi),.022+.019*math.sin(t*math.pi)-.009*t))
-            rings.append((p,Vector((0,.0032,0)),Vector((0,0,.0065*(.65+.35*math.sin(t*math.pi))))))
-        brows.loft(rings,lambda j,a:row,12)
-        obj=ellipsoid(prefix+'_玄铁眼窝.'+str(sign),(sign*.047,-.015,.015),(.018,.003,.006),mats['dark'],c,rig,bone,32,16)
-        objects.append(obj)
-        obj=ellipsoid(prefix+'_金瞳.'+str(sign),(sign*.047,-.018,.015),(.006,.0018,.0032),mats['jade'],c,rig,bone,24,14)
-        objects.append(obj)
-        path=interpolate_bezier(Vector((sign*.043,-.017,-.018)),Vector((sign*.049,-.031,-.029)),Vector((sign*.035,-.033,-.052)),Vector((sign*.027,-.027,-.059)),25)
-        rings=[]
-        for j,p in enumerate(path):
-            t=j/24
-            tangent=(path[min(j+1,24)]-path[max(j-1,0)]).normalized()
-            up=Vector((0,1,0))-tangent*tangent.y
-            up.normalize()
-            radius=.0044*(1-t)**.8+.00022
-            rings.append((p,up*radius,tangent.cross(up).normalized()*radius))
-        teeth.loft(rings,lambda j,a:row,12)
-        for line in range(3):
-            points=[]
-            for j in range(33):
-                t=j/32
-                points.append((sign*(.024+.050*t),-.015-.004*math.sin(t*math.pi),-.009-.011*line-.005*math.sin(t*math.pi)))
-            stroke(whiskers,points,.00105,lambda j:row,8)
-    objects.extend([brows.build(prefix+'_扬眉金脊',c,mats['gold'],rig),teeth.build(prefix+'_双弯獠牙',c,mats['gold'],rig),whiskers.build(prefix+'_六道云须',c,mats['gold'],rig)])
-    nose=Surface()
-    for p in [(-.011,-.012,.021),(.011,-.012,.021),(.014,-.012,-.015),(0,-.012,-.026),(-.014,-.012,-.015),
-              (-.006,-.028,.015),(.006,-.028,.015),(.009,-.032,-.012),(0,-.031,-.022),(-.009,-.032,-.012)]:
-        nose.vertex(p,row,(p[0]*20+.5,p[2]*10+.5))
-    nose.faces=[tuple(reversed(range(5))),tuple(range(5,10))]+[(i,(i+1)%5,(i+1)%5+5,i+5) for i in range(5)]
-    objects.append(nose.build(prefix+'_五棱鼻梁',c,mats['gold'],rig,smooth=False))
-    for obj in objects:
-        finish(obj,matrix@Matrix.Scale(scale,4))
-    return objects
 
 
 def crown_and_badge(c,rig,mats):

@@ -370,7 +370,7 @@ public static class VerifyGuardian
         var handDifference = 0f;
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
-        var viewCount = fire ? 35 : metal ? 17 : 13;
+        var viewCount = fire ? 35 : metal ? 19 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : metal ? "蓐收_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -511,7 +511,7 @@ public static class VerifyGuardian
                 camera.fieldOfView = 35;
                 UnityEngine.Object.DestroyImmediate(posed);
             }
-            if (metal && view >= 13)
+            if (metal && view >= 13 && view <= 16)
             {
                 if (view == 16)
                 {
@@ -524,6 +524,19 @@ public static class VerifyGuardian
                 camera.transform.position = center + (view == 15 ? new Vector3(-.02f, .015f, .58f) : new Vector3(view == 14 ? .22f : -.22f, .06f, view == 14 ? -1.10f : 1.10f));
                 camera.transform.LookAt(center + (view == 15 ? Vector3.forward * .13f : Vector3.zero));
                 camera.fieldOfView = 24;
+            }
+            if (metal && view >= 17)
+            {
+                var joints = instance.GetComponentsInChildren<Transform>(true);
+                var anchor = joints.Single(t => t.name == (view == 17 ? "spine01" : "shield_mount.L"));
+                var elbow = joints.Single(t => t.name == "lowerarm01.L").position;
+                var wrist = joints.Single(t => t.name == "wrist.L").position;
+                var front = view == 17 ? Vector3.forward : (anchor.position - Vector3.Lerp(wrist, elbow, .5f)).normalized;
+                var center = view == 17 ? new Vector3(0, 1.375f, .15f) : anchor.position + (elbow - wrist).normalized * .065f + front * .055f;
+                camera.transform.position = center + front * .40f + Vector3.up * .025f;
+                camera.transform.LookAt(center);
+                camera.fieldOfView = view == 17 ? 22 : 32;
+                light.transform.rotation = Quaternion.LookRotation(-front + Vector3.down * .4f);
             }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
             if ((water || wood || metal) && view == 6)

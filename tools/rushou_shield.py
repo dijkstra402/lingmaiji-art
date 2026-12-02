@@ -234,6 +234,8 @@ def make_shield(c,rig,mats):
     bpy.context.view_layer.update()
     attach_sword(weapon,c,rig,matrix,'shield_mount.L')
     for obj in c.objects:
+        if obj.name.startswith('守衡盾_兽面_'):
+            obj['运行时保留薄层']=True
         if not obj.name.startswith('守衡盾_双束臂革带_持握'):
             continue
         obj.vertex_groups.clear()
