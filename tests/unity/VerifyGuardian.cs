@@ -74,6 +74,7 @@ public static class VerifyGuardian
         importer.importBlendShapeNormals = ModelImporterNormals.Calculate;
         importer.SaveAndReimport();
         import();
+        importer = (ModelImporter)AssetImporter.GetAtPath(folder + "/" + asset + ".fbx");
         Assert.AreEqual(ModelImporterNormals.Import, importer.importNormals, "重复导入没有恢复源法线");
         Assert.AreEqual(ModelImporterNormals.None, importer.importBlendShapeNormals, "重复导入没有清除形态法线重算");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
@@ -84,6 +85,7 @@ public static class VerifyGuardian
         Assert.IsFalse(aura.gameObject.activeSelf, "正常外观默认显示了觉醒附加网格");
         var levels = all.Where(r => r.name != aura.name).OrderBy(r => r.name).ToArray();
         var catalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(File.ReadAllText(manifest));
+        Assert.AreEqual(catalog.materials.Length, importer.GetExternalObjectMap().Count, "神灵实际材质映射未完整保存");
         var triangles = levels.Select(r => r.sharedMesh.triangles.Length / 3).ToArray();
         Assert.IsTrue(triangles.SequenceEqual(catalog.triangles.Take(3)), "Unity 距离面数与实际 FBX 不一致");
         var lod = instance.GetComponent<LODGroup>();
@@ -96,6 +98,7 @@ public static class VerifyGuardian
             Assert.IsTrue(mesh.sharedMesh.boneWeights.All(w => Mathf.Abs(w.weight0 + w.weight1 + w.weight2 + w.weight3 - 1) < .0002f), "实际游戏权重没有归一化");
             Assert.IsTrue(mesh.sharedMesh.normals.All(n => Mathf.Abs(n.sqrMagnitude - 1) < .001f), "实际游戏法线失效");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.name == "Universal Render Pipeline/Lit" && m.shader.isSupported), "存在无法渲染的材质");
+            Assert.IsTrue(mesh.sharedMaterials.All(m => AssetDatabase.GetAssetPath(m) == folder + "/材质/" + m.name + ".mat"), "神灵实际网格仍绑定FBX内置材质");
         }
         foreach (var record in catalog.materials)
         {

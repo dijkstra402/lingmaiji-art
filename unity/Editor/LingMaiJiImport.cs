@@ -91,17 +91,6 @@ public static class LingMaiJiImport
             throw new InvalidDataException("材质包格式不一致，请使用当前导出脚本重新生成完整目录。");
         Directory.CreateDirectory(folder + "/材质");
         AssetDatabase.Refresh();
-        var importer = (ModelImporter)AssetImporter.GetAtPath(modelPath);
-        importer.animationType = ModelImporterAnimationType.Generic;
-        importer.importAnimation = true;
-        importer.importBlendShapes = true;
-        importer.importNormals = ModelImporterNormals.Import;
-        importer.importBlendShapeNormals = ModelImporterNormals.None;
-        importer.animationCompression = ModelImporterAnimationCompression.Off;
-        importer.optimizeGameObjects = false;
-        importer.globalScale = 1;
-        importer.skinWeights = ModelImporterSkinWeights.Standard;
-        importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
         foreach (var record in catalog.materials)
         {
             var transparent = record.alphaMode == "BLEND";
@@ -195,8 +184,22 @@ public static class LingMaiJiImport
             if (record.alphaMode != "MASK")
                 material.DisableKeyword("_ALPHATEST_ON");
             EditorUtility.SetDirty(material);
-            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), record.name), material);
         }
+        AssetDatabase.SaveAssets();
+        // 纹理重导入会刷新依赖模型，全部完成后再统一提交模型配置和材质映射。
+        var importer = (ModelImporter)AssetImporter.GetAtPath(modelPath);
+        importer.animationType = ModelImporterAnimationType.Generic;
+        importer.importAnimation = true;
+        importer.importBlendShapes = true;
+        importer.importNormals = ModelImporterNormals.Import;
+        importer.importBlendShapeNormals = ModelImporterNormals.None;
+        importer.animationCompression = ModelImporterAnimationCompression.Off;
+        importer.optimizeGameObjects = false;
+        importer.globalScale = 1;
+        importer.skinWeights = ModelImporterSkinWeights.Standard;
+        importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+        foreach (var record in catalog.materials)
+            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), record.name), AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + record.name + ".mat"));
         importer.SaveAndReimport();
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
