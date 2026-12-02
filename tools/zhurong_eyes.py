@@ -1,4 +1,4 @@
-"""制作赤金虹膜与轻收的上睑，保留原眼球和闭眼峰值。"""
+"""制作赤金虹膜、静止上睑与沿眼眶平顺闭合的睑板体积。"""
 import math
 
 import bpy
@@ -7,7 +7,7 @@ from mathutils import Quaternion,Vector
 from mathutils.geometry import barycentric_transform
 
 from geometry import Surface
-from guardian_eyelids import _visible_sections
+from guardian_eyelids import _posed_vertices,_visible_sections
 from human_topology import normalized
 
 
@@ -30,7 +30,7 @@ def refine_eyes(c,rig):
         mesh.shape_keys.key_blocks['基形'].data.foreach_set('co',points.ravel())
         mesh.shape_keys.key_blocks['合睑贴合'].data.foreach_set('co',peak.ravel())
         mesh.update()
-        obj['上睑造型']='沿原眼球弧面轻收静止上睑，闭眼峰值保持原坐标'
+        obj['上睑造型']='沿原眼球弧面轻收静止上睑，闭合体积另在真实姿态中整理'
     eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
     material=eyes.data.materials[0]
     material.name='祝融_赤金眼球'
@@ -106,6 +106,75 @@ def refine_eyes(c,rig):
     shader.inputs['Roughness'].default_value=.19
     shader.inputs['Specular IOR Level'].default_value=.32
     eyes['虹膜造型']='赤金放射纤维、褐色虹膜缘、瞳孔收边与低对比巩膜血管；无自发光'
+    bpy.context.view_layer.update()
+
+
+def refine_lid_volume(body,rig,scene):
+    action=bpy.data.actions[rig.name+'_眨眼']
+    rig.animation_data_create().action=action
+    rig.animation_data.action_slot=action.slots[0]
+    scene.frame_set(13)
+    bpy.context.view_layer.update()
+    modifiers=[m for m in body.modifiers if m.show_viewport and m.type in ('MASK','SUBSURF')]
+    for modifier in modifiers:
+        modifier.show_viewport=False
+    bpy.context.view_layer.update()
+    graph=bpy.context.evaluated_depsgraph_get()
+    posed=_posed_vertices(body,graph)
+    key=body.data.shape_keys.key_blocks['合睑贴合']
+    original=np.array([v.co[:] for v in key.data],dtype=np.float32)
+    mesh=bpy.data.meshes.new('合睑外层临时曲面')
+    mesh.from_pydata(posed,[],[tuple(p.vertices) for p in body.data.polygons])
+    surface=bpy.data.objects.new('合睑外层临时曲面',mesh)
+    scene.collection.objects.link(surface)
+    group=surface.vertex_groups.new(name='上睑外层')
+    for vertex in mesh.vertices:
+        p=vertex.co
+        if vertex.normal.y>=-.3 or p.y>=-.135:
+            continue
+        weight=1.
+        for value in [(abs(p.x)-.008)/.008,(.066-abs(p.x))/.012,
+                      (p.z-1.696)/.004,(1.734-p.z)/.010]:
+            t=max(0,min(1,value))
+            weight*=t*t*(3-2*t)
+        if weight:
+            group.add([vertex.index],weight,'REPLACE')
+    # 只整理外层，接触边界与朝向眼窝的返折层保持原位。
+    modifier=surface.modifiers.new('上睑外层体积整理','SMOOTH')
+    modifier.vertex_group=group.name
+    modifier.factor=.65
+    modifier.iterations=18
+    bpy.context.view_layer.objects.active=surface
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    change=np.asarray([v.co[:] for v in mesh.vertices])-posed
+    axes=[]
+    for axis in range(3):
+        trial=original.copy()
+        trial[:,axis]+=.005
+        key.data.foreach_set('co',trial.ravel())
+        body.data.update()
+        bpy.context.view_layer.update()
+        axes.append((_posed_vertices(body,graph)-posed)/.005)
+    moving=np.flatnonzero(np.linalg.norm(change,axis=1)>1e-9)
+    original[moving]+=np.linalg.solve(np.stack(axes,axis=2)[moving],change[moving,:,None])[:,:,0]
+    key.data.foreach_set('co',original.ravel())
+    body.data.update()
+    bpy.context.view_layer.update()
+    error=float(np.linalg.norm(_posed_vertices(body,graph)-posed-change,axis=1).max())
+    assert error<.00001,'上睑体积逆蒙皮误差过大：'+str(error)
+    body['合睑外层修形点数']=len(moving)
+    body['合睑外层最大修形米']=float(np.linalg.norm(change,axis=1).max())
+    body['合睑体积']='实际闭眼姿态整理外层曲面，接触缝与内层返折保持，随后逆蒙皮回单个合睑键'
+    bpy.data.objects.remove(surface,do_unlink=True)
+    bpy.data.meshes.remove(mesh)
+    for modifier in modifiers:
+        modifier.show_viewport=True
+    rig.animation_data_clear()
+    rig['合睑贴合']=0.
+    for bone in rig.pose.bones:
+        bone.matrix_basis.identity()
+    scene.frame_set(1)
+    bpy.context.view_layer.objects.active=body
     bpy.context.view_layer.update()
 
 

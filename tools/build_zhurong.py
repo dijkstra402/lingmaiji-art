@@ -18,7 +18,7 @@ from guardian_tailoring import bake_shoulders
 from guardian_eyelids import normalize_blink_control
 from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows,refine_identity
-from zhurong_eyes import add_waterline,refine_eyes
+from zhurong_eyes import add_waterline,refine_eyes,refine_lid_volume
 from zhurong_hair import refine_hair
 
 
@@ -269,6 +269,7 @@ def main(sculpt=False):
     refine_identity(body)
     paint_skin(body)
     refine_eyes(c,rig)
+    refine_lid_volume(body,rig,scene)
     mats=materials()
     donor,project,skin,points,rows=reference(body,rig)
     add_waterline(c,rig,donor,project,skin)

@@ -56,6 +56,7 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
             var surface = new Mesh();
             renderer.BakeMesh(surface);
             var sourcePoints = mesh.vertices;
+            var eyeCenters = renderer.bones.Where(b => b.name == "eye.L" || b.name == "eye.R").Select(b => b.position).ToArray();
             var baseNormals = mesh.normals;
             var evaluatedPoints = surface.vertices;
             var map = new int[evaluatedPoints.Length];
@@ -89,7 +90,8 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
             var matrices = renderer.bones.Select((bone, i) => renderer.transform.worldToLocalMatrix * bone.localToWorldMatrix * bindposes[i]).ToArray();
             for (var i = 0; i < positions.Length; i++)
             {
-                if (!affected[i])
+                // 远景长三角面会把邻接扩展到额部；未移动的邻点只在眼眶周围参与方向整理。
+                if (!affected[i] || !moved[i] && !eyeCenters.Any(center => (renderer.transform.TransformPoint(sourcePoints[i]) - center).sqrMagnitude < .043f * .043f))
                     continue;
                 var matrix = Matrix4x4.identity;
                 for (var row = 0; row < 3; row++)

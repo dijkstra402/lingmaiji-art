@@ -22,15 +22,49 @@ parser=argparse.ArgumentParser(description='祝融真实虹膜与眼睑检查')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 report={'格式':args.format,'蒙皮检查':[]}
+
+
+def check_lid_profile(tree,head):
+    direction=(head.to_3x3()@Vector((0,1,0))).normalized()
+    residual=0.
+    reverse=0.
+    z=np.linspace(1.699,1.714,61)
+    parameter=(z-z[0])/(z[-1]-z[0])
+    for sign in [-1,1]:
+        for x in [.022,.026,.030,.034,.038,.042]:
+            origins=[head@Vector((sign*x,-.35,float(height))) for height in z]
+            hits=[tree.ray_cast(origin,direction,.6)[0] for origin in origins]
+            assert all(hit is not None for hit in hits),'上睑断面缺失真实皮肤'
+            depths=np.array([(hit-origin).dot(direction) for hit,origin in zip(hits,origins)])
+            fit=np.polyval(np.polyfit(parameter,depths,3),parameter)
+            residual=max(residual,float(np.max(abs(depths-fit))))
+            reverse=max(reverse,float(np.max(np.diff(depths))))
+    assert residual<.00035 and reverse<.000065,'闭眼上睑存在鼓包或反向褶皱：'+str((residual,reverse))
+    return {'断面数':12,'每断面采样数':61,'最大曲面残差毫米':round(residual*1000,4),'每四分之一毫米最大反向起伏毫米':round(reverse*1000,4)}
+
+
 if args.format=='source':
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_镇脉神将.blend'))
     old=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('连续人体_'))
     refine_identity(old)
     old_base=np.array([v.co[:] for v in old.data.vertices])
+    old_normals=np.array([v.normal[:] for v in old.data.vertices])
     old_peak=np.array([v.co[:] for v in old.data.shape_keys.key_blocks['合睑贴合'].data])
     old_eyes=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.name.startswith('双眼_'))
     old_eye_points=np.array([v.co[:] for v in old_eyes.data.vertices])
     old_uv=np.array([loop.uv[:] for loop in old_eyes.data.uv_layers.active.data])
+    old_rig=next(o for o in bpy.data.collections['GOD_ZM'].objects if o.type=='ARMATURE')
+    play_action(old_rig,[old],'眨眼','source')
+    bpy.context.scene.frame_set(13)
+    bpy.context.view_layer.update()
+    old_head=old_rig.pose.bones['head'].matrix@old_rig.data.bones['head'].matrix_local.inverted()
+    rejected=False
+    try:
+        check_lid_profile(BVHTree.FromObject(old,bpy.context.evaluated_depsgraph_get()),old_head)
+    except AssertionError as error:
+        rejected='鼓包' in str(error)
+    assert rejected,'原始闭眼鼓包没有被独立断面检查拒绝'
+    report['原始鼓包真实红基线']='已拒绝'
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_祝融.blend'))
     bpy.context.window.scene=bpy.data.scenes['祝融_编辑']
     skin=next(o for o in bpy.data.collections['GOD_ZR'].objects if o.name.startswith('连续人体_'))
@@ -58,7 +92,10 @@ if args.format=='source':
     assert lining.parent.name=='GOD_ZR_Rig' and lining.data.shape_keys,'睑缘湿线未绑定面部骨架与合睑矫正'
     change=np.linalg.norm(np.array([v.co[:] for v in skin.data.vertices])-old_base,axis=1)
     assert (change>.00001).sum()>20 and .0003<change.max()<.0015,'上睑没有实际收形或幅度过大'
-    assert np.array_equal(old_peak,np.array([v.co[:] for v in skin.data.shape_keys.key_blocks['合睑贴合'].data])),'静止修形改动了闭眼峰值'
+    volume_change=np.linalg.norm(np.array([v.co[:] for v in skin.data.shape_keys.key_blocks['合睑贴合'].data])-old_peak,axis=1)
+    assert 250<int(np.count_nonzero(volume_change>1e-6))<500 and .001<volume_change.max()<.0045,'闭眼外层修形缺失或过量'
+    protected=(abs(old_base[:,0])<=.008)|(abs(old_base[:,0])>=.066)|(old_base[:,1]>=-.130)|(old_base[:,2]<=1.690)|(old_base[:,2]>=1.740)|(old_normals[:,1]>.1)
+    assert np.all(volume_change[protected]==0),'闭眼外层修形改动了眼部以外或内侧返折的控制点'
     assert np.array_equal(old_eye_points,np.array([v.co[:] for v in eyes.data.vertices])),'虹膜制作改变了原眼球轮廓'
     assert np.array_equal(old_uv,np.array([loop.uv[:] for loop in eyes.data.uv_layers.active.data])),'虹膜制作改变了角膜采样 UV'
     assert np.all(change[old_base[:,2]<1.67]==0),'上睑修形改变了眼部以外的身体'
@@ -97,6 +134,26 @@ assert shader.inputs['Emission Strength'].default_value==0,'赤金虹膜不应�
 if args.format=='source':
     assert color.packed_file and image.packed_file,'源文件缺少内嵌虹膜图片'
 graph=bpy.context.evaluated_depsgraph_get()
+if args.format=='source':
+    peak=skin.data.shape_keys.key_blocks['合睑贴合']
+    saved=np.array([v.co[:] for v in peak.data],dtype=np.float32)
+    play_action(rig,parts,'眨眼','source')
+    bpy.context.scene.frame_set(13)
+    peak.data.foreach_set('co',old_peak.astype(np.float32).ravel())
+    skin.data.update()
+    bpy.context.view_layer.update()
+    head=rig.pose.bones['head'].matrix@rig.data.bones['head'].matrix_local.inverted()
+    rejected=False
+    try:
+        check_lid_profile(BVHTree.FromObject(skin,graph),head)
+    except AssertionError as error:
+        rejected='鼓包' in str(error)
+    peak.data.foreach_set('co',saved.ravel())
+    skin.data.update()
+    bpy.context.view_layer.update()
+    assert rejected,'真实回退旧合睑笼形没有被拒绝'
+    check_lid_profile(BVHTree.FromObject(skin,graph),head)
+    report['真实笼形回退拒绝与恢复']='通过'
 
 
 def reset():
@@ -230,6 +287,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         frame_gaps=[]
         lash_gap=0.
         root_gap=0.
+        lid_profile=None
         for frame in [1,*range(9,18),25]:
             bpy.context.scene.frame_set(frame)
             bpy.context.view_layer.update()
@@ -254,6 +312,8 @@ for linear in ([False,True] if args.format=='source' else [True]):
             assert intersections==0,f'{args.format} {linear} {level} {frame} 眼睑自交'
             head=rig.matrix_world@rig.pose.bones['head'].matrix@rig.data.bones['head'].matrix_local.inverted()@rig.matrix_world.inverted()
             direction=(head.to_3x3()@Vector((0,1,0))).normalized()
+            if frame==13:
+                lid_profile=check_lid_profile(tree,head)
             visible=0
             exposed=[]
             for side in ['L','R']:
@@ -278,7 +338,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
         assert outer_gap<.001,'睑缘湿线明显悬离皮肤：'+str(outer_gap)
         reset()
         assert np.max(abs(coordinates(eyes)[eye_ids]-gaze))<1e-6,'切回中立后眼球未复位'
-        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'睫毛根部最大离肤毫米':round(root_gap*1000,4),'睫毛最大离肤毫米':round(lash_gap*1000,4),'转眼与复位':'通过'})
+        report['蒙皮检查'].append({'四影响线性':linear,'距离层级':level,'虹膜直径毫米':diameters,'眨眼逐帧可见采样':counts,'闭眼上睑断面':lid_profile,'眼睑自交':0,'睑缘外侧最大离肤毫米':round(outer_gap*1000,4),'睑缘逐帧离肤毫米':frame_gaps,'睫毛根部最大离肤毫米':round(root_gap*1000,4),'睫毛最大离肤毫米':round(lash_gap*1000,4),'转眼与复位':'通过'})
         print('已通过眼部蒙皮检查：'+str(report['蒙皮检查'][-1]),flush=True)
 report['结果']='通过'
 (ROOT/'docs'/('祝融眼部'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
