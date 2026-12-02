@@ -13,6 +13,7 @@ from human_topology import bind_surface,normalized,surface_projector
 from zhurong_crown import make_crown
 from zhurong_bracer import forge_copper,make_bracers
 from zhurong_belt import make_belt
+from zhurong_footwear import make_boots
 from zhurong_drape import COLS,ROWS,SHOULDER_ROWS,fit_sash,sash_pattern
 
 
@@ -101,6 +102,7 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
     bm=bmesh.new()
     bm.from_mesh(under.data)
     bmesh.ops.subdivide_edges(bm,edges=[e for e in bm.edges if any(.84<v.co.z<1.10 for v in e.verts)],cuts=2,use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm,edges=[e for e in bm.edges if any(.27<v.co.z<.37 for v in e.verts)],cuts=3,use_grid_fill=True)
     bm.to_mesh(under.data)
     bm.free()
     for vertex in under.data.vertices:
@@ -111,8 +113,26 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
         # 后裆跨过臀沟，保留已在旅衣中验证的坐围余量。
         vertex.co.y+=.024*math.exp(-(vertex.co.x/.036)**2-((vertex.co.z-.921)/.047)**2)*min(1,max(0,(vertex.co.y-.025)/.04))
     under.data.update()
+    bm=bmesh.new()
+    bm.from_mesh(under.data)
+    bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],dist=.000001,plane_co=(0,0,.286),plane_no=(0,0,1),clear_inner=True)
+    bm.to_mesh(under.data)
+    bm.free()
     under.vertex_groups.clear()
     bind_surface(under,project)
+    for vertex in under.data.vertices:
+        if vertex.co.z>=.346:
+            continue
+        hold=min(1,max(0,(.346-vertex.co.z)/.040))
+        hold=hold*hold*(3-2*hold)
+        weights={name:weight*(1-hold) for name,weight in project(vertex.co).items()}
+        bone='lowerleg02.'+('L' if vertex.co.x>0 else 'R')
+        weights[bone]=weights.get(bone,0)+hold
+        for index in [g.group for g in vertex.groups]:
+            under.vertex_groups[index].remove([vertex.index])
+        for name,weight in normalized(weights).items():
+            if weight>0:
+                (under.vertex_groups.get(name) or under.vertex_groups.new(name=name)).add([vertex.index],weight,'REPLACE')
     for vertex in under.data.vertices:
         if not .97<vertex.co.z<1.08:
             continue
@@ -132,11 +152,7 @@ def costume(c,rig,mats,project,skin,points,rows,sculpt=False):
     mask.vertex_group=visible.name
     mask.use_smooth=True
     mask.threshold=.5
-    for obj in c.objects:
-        if not obj.name.startswith('守脉袍_云履'):
-            continue
-        for index,mat in enumerate(obj.data.materials):
-            obj.data.materials[index]=mats['赤铜'] if mat.name in ['gold','镇脉_鎏金边'] else mats['炭布']
+    make_boots(c,rig,mats,skin)
 
     sash_point,bridge=sash_pattern(project,skin)
     sash_point,bridge=fit_sash(sash_point,bridge,next(o for o in c.objects if o.name.startswith('连续人体_')),sculpt)

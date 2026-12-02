@@ -304,7 +304,7 @@ def main(sculpt=False):
     bpy.data.orphans_purge(do_recursive=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/灵脉纪_祝融.blend'),compress=True)
     catalog={'标识':'GOD_ZR','名称':'祝融','属性':'火','定位':'输出','获取':'主线C3神迹任务，五方神任选其一',
-             '造型选择':'露臂火祭斜帛、朱黑分片祭衣、赤铜护臂、七焰束冠与火脉彩绘',
+             '造型选择':'露臂火祭斜帛、朱黑分片祭衣、赤铜护臂、七焰束冠、炭布火祭履与火脉彩绘',
              '骨骼数':len(rig.data.bones),'基础网格数':len([o for o in c.objects if o.type=='MESH']),
              '神技动作':['炎爆','火环','焚天'],'觉醒':'焚天真身，三重焰翼共享身体','武器':None,
              '施法挂点':['fx_palm.L','fx_palm.R'],'状态':'待近景与动作美术验收'}

@@ -215,6 +215,8 @@ python3 tools/preview_unity.py --asset earthgod
 
 束腰采用双层叠合革鞓、鞍缝、贴缝革袢和镂空火纹带钩，四条调节孔轴真正贯穿两层皮革；钩首穿孔后在内侧回勾。带下裙片固定到腰骨，下方按整圈一致的权重过渡到两段袍骨；双层厚度和分面在变形前形成，再共同蒙皮。源回归检查两种蒙皮共260个姿态，游戏回读另检查四片完整裙面在三级行走、奔跑、倒地和关节检查中的自交。`tests/verify_zhurong_belt.py` 检查真实孔壁、叠合间隙、钩首接触、封孔损坏后的拒绝与恢复，以及完整皮肤和衣料的动作分层；加 `-- --format glb` 或 `-- --format fbx` 回读三级游戏文件。静音近景为 `tools/render_guardian.py -- --asset zhurong --view belt-clasp`，腰围可用 `--view belt` 或 `--view belt-back`，游戏文件加 `--format glb`。
 
+火祭履每侧保留炭布靴身、千层纳底、皮包头、朱绢后襟、折口、压边及两组实体针脚。长裤在靴口内真实收口，覆盖区共用小腿承托；鞋底按完整下足包络制作，纳底针脚实际嵌入外沿。`tests/verify_zhurong_footwear.py` 检查薄壁、真实靴口封堵后的拒绝与恢复、鞋头覆盖、针脚接触及两种源蒙皮共80个姿态；加 `-- --format glb` 或 `-- --format fbx` 回读三级鞋履与完整长裤。近景入口为 `tools/render_guardian.py -- --asset zhurong --view footwear` 或 `--view footwear-back`，游戏文件加 `--format glb`。
+
 七焰冠采用1.1毫米薄壁与真实镂空，金丝在焰尖前收口，额心丹焰保留刻面石体和闭合镶口；十二枚鎏钉贴合冠箍外表面。五件冠饰共用原有头骨和材质，三档距离模型均检查通孔、闭合结构及转头复位。源和实际游戏近景可用 `tools/render_guardian.py -- --asset zhurong --view crown`，游戏文件加 `--format glb`。
 
 在共用人物骨架上增加 `fx_palm.L`、`fx_palm.R`，合计211根骨骼。双掌施法，不附加策划未指定的独立武器。炎爆、火环、焚天为三段施法动作，连同基础动作和表情共十四段；游戏技能逻辑与实时粒子另由游戏工程负责。觉醒只追加焰翼网格，共用身体与关节，火莲足迹属于独立奖励，没有并入永久觉醒外观。
@@ -225,6 +227,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_crown.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_bracer.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_belt.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_footwear.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_groom.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hair.py
