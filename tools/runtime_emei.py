@@ -149,10 +149,10 @@ def prepare_runtime(c,rig):
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM','GOD_RS'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
                 # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
                 protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
-                if c.name in ['GOD_ZR','GOD_XM','GOD_JM']:
+                if c.name in ['GOD_ZR','GOD_XM','GOD_JM','GOD_RS']:
                     # 屈曲区的混合权重支撑圈塌缩后会在深弯时反折，刚性指段仍参与减面。
                     deform=editable.verts.layers.deform.active
                     finger_groups={g.index for g in obj.vertex_groups if g.name.startswith('finger')}

@@ -72,6 +72,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/GOD_JM", "GOD_JM", "句芒");
     }
 
+    [MenuItem("灵脉纪/导入蓐收")]
+    public static void ImportRushou()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_RS", "GOD_RS", "蓐收");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";

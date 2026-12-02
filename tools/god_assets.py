@@ -11,4 +11,6 @@ GODS={
                 'skills':['冰封','寒潮','冰狱'],'attack':'施法'},
     'jumang':{'id':'GOD_JM','title':'句芒','skin':'句芒','weapon':None,
               'skills':['万木生','藤甲','枝缠'],'attack':'施法'},
+    'rushou':{'id':'GOD_RS','title':'蓐收','skin':'蓐收','weapon':('WPN_SH_RS01','守衡盾'),
+              'skills':['金身','反锋','天秤'],'attack':'施法'},
 }

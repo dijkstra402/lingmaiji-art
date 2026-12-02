@@ -18,11 +18,12 @@ public static class VerifyGuardian
         var fire = asset == "GOD_ZR";
         var water = asset == "GOD_XM";
         var wood = asset == "GOD_JM";
-        var title = earth ? "行脚土地" : fire ? "祝融" : water ? "玄冥" : wood ? "句芒" : "镇脉神将";
-        var prefix = earth ? "earthgod" : fire ? "zhurong" : water ? "xuanming" : wood ? "jumang" : "guardian";
+        var metal = asset == "GOD_RS";
+        var title = earth ? "行脚土地" : fire ? "祝融" : water ? "玄冥" : wood ? "句芒" : metal ? "蓐收" : "镇脉神将";
+        var prefix = earth ? "earthgod" : fire ? "zhurong" : water ? "xuanming" : wood ? "jumang" : metal ? "rushou" : "guardian";
         var folder = "Assets/LingMaiJi/" + asset;
-        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : water ? new[] { "冰封", "寒潮", "冰狱" } : wood ? new[] { "万木生", "藤甲", "枝缠" } : new[] { "破阵", "军魂", "守关" };
-        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : water ? LingMaiJiImport.ImportXuanming : wood ? LingMaiJiImport.ImportJumang : LingMaiJiImport.ImportGuardian;
+        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : water ? new[] { "冰封", "寒潮", "冰狱" } : wood ? new[] { "万木生", "藤甲", "枝缠" } : metal ? new[] { "金身", "反锋", "天秤" } : new[] { "破阵", "军魂", "守关" };
+        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : water ? LingMaiJiImport.ImportXuanming : wood ? LingMaiJiImport.ImportJumang : metal ? LingMaiJiImport.ImportRushou : LingMaiJiImport.ImportGuardian;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         ShaderUtil.allowAsyncCompilation = false;
         AudioListener.volume = 0;
@@ -159,6 +160,45 @@ public static class VerifyGuardian
         var fistReferenceError = 0f;
         var wingJointMovement = 0f;
         var wingReturnError = 0f;
+        var balanceJointMovement = 0f;
+        var balanceReturnError = 0f;
+        if (metal)
+        {
+            var joints = instance.GetComponentsInChildren<Transform>(true);
+            var mount = joints.Single(t => t.name == "shield_mount.L");
+            Assert.AreEqual("lowerarm02.L", mount.parent.name, "前臂盾架没有绑定真实肘腕关节");
+            var balanceBones = joints.Where(t => t.name.StartsWith("balance_", StringComparison.Ordinal)).ToArray();
+            Assert.AreEqual(3, balanceBones.Length, "悬衡缺少三处独立铰链");
+            var beam = balanceBones.Single(t => t.name == "balance_beam");
+            var pans = balanceBones.Where(t => t.name.StartsWith("balance_pan.", StringComparison.Ordinal)).ToArray();
+            Assert.IsTrue(pans.All(t => t.parent == beam), "衡盘没有悬接到衡梁");
+            aura.gameObject.SetActive(true);
+            var balanceMesh = new Mesh();
+            balanceJointMovement = float.MaxValue;
+            foreach (var label in skills)
+            {
+                var clip = clips.Single(c => c.name.Contains(label));
+                clip.SampleAnimation(instance, 0);
+                var rotations = balanceBones.Select(t => t.localRotation).ToArray();
+                var shieldStart = mount.position;
+                var mountAnchor = mount.localPosition;
+                aura.BakeMesh(balanceMesh);
+                var rest = balanceMesh.vertices;
+                clip.SampleAnimation(instance, clip.length * .5f);
+                balanceJointMovement = Mathf.Min(balanceJointMovement, balanceBones.Select((t, i) => Quaternion.Angle(rotations[i], t.localRotation)).Min());
+                Assert.IsTrue(Vector3.Distance(shieldStart, mount.position) > .03f, "前臂盾架没有随施法运动");
+                Assert.IsTrue(Vector3.Distance(mountAnchor, mount.localPosition) < .00001f, "前臂盾架连接点发生漂移");
+                aura.BakeMesh(balanceMesh);
+                Assert.IsTrue(balanceMesh.vertices.Select((v, i) => Vector3.Distance(v, rest[i])).Max() > .015f, "实际衡盘没有随铰链运动");
+                clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
+                aura.BakeMesh(balanceMesh);
+                balanceReturnError = Mathf.Max(balanceReturnError, balanceMesh.vertices.Select((v, i) => Vector3.Distance(v, rest[i])).Max());
+            }
+            Assert.IsTrue(balanceJointMovement > 1.7f, "三段神技未驱动全部悬衡铰链");
+            Assert.IsTrue(balanceReturnError < .00002f, "切回站立后悬衡仍有残留姿态");
+            UnityEngine.Object.DestroyImmediate(balanceMesh);
+            aura.gameObject.SetActive(false);
+        }
         if (wood)
         {
             var wingBones = instance.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("wing_", StringComparison.Ordinal)).ToArray();
@@ -331,7 +371,7 @@ public static class VerifyGuardian
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
         var viewCount = fire ? 35 : 13;
-        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : "镇脉_皮肤") + ".mat");
+        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : metal ? "蓐收_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
         {
@@ -471,7 +511,7 @@ public static class VerifyGuardian
                 UnityEngine.Object.DestroyImmediate(posed);
             }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
-            if ((water || wood) && view == 6)
+            if ((water || wood || metal) && view == 6)
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
@@ -479,9 +519,9 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
-            if ((water || wood) && view == 0)
+            if ((water || wood || metal) && view == 0)
                 normalPixels = pixels;
-            if ((water || wood) && view == 6)
+            if ((water || wood || metal) && view == 6)
             {
                 var background = normalPixels[0];
                 awakeningPixels = pixels.Where((color, i) =>
@@ -590,7 +630,9 @@ public static class VerifyGuardian
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
-            ((water || wood) ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
+            ((water || wood || metal) ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
+            (metal ? "  \"悬衡关节峰值最小角度\": " + balanceJointMovement.ToString(cultureInfo) + ",\n" : "") +
+            (metal ? "  \"悬衡切回站立最大误差米\": " + balanceReturnError.ToString(cultureInfo) + ",\n" : "") +
             (wood ? "  \"羽翼关节峰值最小角度\": " + wingJointMovement.ToString(cultureInfo) + ",\n" : "") +
             (wood ? "  \"羽翼切回站立最大误差米\": " + wingReturnError.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +

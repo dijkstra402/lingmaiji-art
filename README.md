@@ -317,6 +317,22 @@ python3 tools/preview_unity.py --asset jumang
 
 正式游戏文件为 `assets/runtime/gods/GOD_JM.glb`，Unity菜单为“灵脉纪/导入句芒”。源检查实测实体闭合、部件内部自交、破损叶片拒绝与恢复、翼骨运动及两种蒙皮的260个姿态；游戏回读另验证三档共45片冠肩叶均闭合。本机Unity实际烘出觉醒顶点检查运动和复位，预览始终静音。当前已通过本批结构与游戏回读，整体美术仍须继续精修；手工改模后需保存源文件并将必要调整同步回制作参数。
 
+## 蓐收
+
+源文件为 `assets/灵脉纪_蓐收.blend`，含金系防御神灵、独立前臂盾和共享身体的悬衡觉醒。复用连续人体、实际承重革带与二十处腰甲铰链；新增兽面锻甲、兽耳冠、玄铁鎏金盾与三处悬衡关节。神技按原策划为“金身、反锋、天秤”；“玄衡金身”是觉醒外观的美术命名。当前仍待近景与动作美术验收。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_rushou.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_rushou.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset rushou --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset rushou --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset rushou --format fbx
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset rushou --format fbx
+python3 tools/preview_unity.py --asset rushou
+```
+
+正式游戏文件为 `assets/runtime/gods/GOD_RS.glb` 和 `assets/runtime/weapons/WPN_SH_RS01.glb`，Unity菜单为“灵脉纪/导入蓐收”。盾面及束臂带的实体、实际破损拒绝与恢复、悬衡平衡和切回复位分别检查；`--structure-only` 可快速验证近景几何，不能替代完整动作扫描。
+
 ## 完整范围
 
 四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。

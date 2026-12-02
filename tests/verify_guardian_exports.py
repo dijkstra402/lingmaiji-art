@@ -52,14 +52,16 @@ for obj in bpy.data.objects:
     if obj.type=='MESH':
         obj.hide_viewport=True
 probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R']
-if args.asset in ['zhurong','xuanming','jumang']:
+if args.asset in ['zhurong','xuanming','jumang','rushou']:
     probe_bones.extend(['fx_palm.L','fx_palm.R'])
 if args.asset=='xuanming':
     probe_bones.extend('ice_shoulder'+str(i)+'.'+side for side in ['L','R'] for i in range(3))
 if args.asset=='jumang':
     probe_bones.extend('leaf_shoulder'+str(i)+'.'+side for side in ['L','R'] for i in range(3))
     probe_bones.extend('wing_'+part+'.'+side for side in ['L','R'] for part in ['root','arm','hand','tip'])
-probe_labels=['行走','奔跑',god['attack'],'关节检查',*(labels if args.asset=='jumang' else [labels[2]]),'眨眼']
+if args.asset=='rushou':
+    probe_bones.extend(['shield_mount.L','balance_beam','balance_pan.L','balance_pan.R'])
+probe_labels=['行走','奔跑',god['attack'],'关节检查',*(labels if args.asset in ['jumang','rushou'] else [labels[2]]),'眨眼']
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
 for label in probe_labels:
@@ -200,15 +202,15 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
         assert all(math.isfinite(value) for v in obj.data.vertices for value in v.co),obj.name+'回读后出现无效坐标'
     if not skinned:
         assert not any(o.type=='ARMATURE' for o in bpy.data.objects),'独立长戟混入人物骨架'
-        assert all(o.name.startswith('山枣杖_' if earth else '镇关戟_') for o in meshes),'独立武器混入其他角色部件'
+        assert all(o.name.startswith('山枣杖_' if earth else '守衡盾_' if args.asset=='rushou' else '镇关戟_') for o in meshes),'独立武器混入其他角色部件'
         points=[o.matrix_world@v.co for o in meshes for v in o.data.vertices]
         height=max(p.z for p in points)-min(p.z for p in points)
-        assert abs(height-(1.75-.012 if earth else 2.675))<.001,'长戟米制长度不正确'
+        assert abs(height-(1.75-.012 if earth else .68 if args.asset=='rushou' else 2.675))<.001,'独立武器米制长度不正确'
         reports.append({'标识':asset,'网格数':len(meshes),'长度米':round(height,6),'结果':'通过'})
         continue
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
     groom=bpy.data.materials['行脚_霜眉银须' if earth else 'eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
-    assert tuple(groom.size)==((512,256) if args.asset in ['zhurong','xuanming','jumang'] else (512,512)),'眉须回读图集尺寸不符'
+    assert tuple(groom.size)==((512,256) if args.asset in ['zhurong','xuanming','jumang','rushou'] else (512,512)),'眉须回读图集尺寸不符'
     skin=bpy.data.materials[(god['skin']+'_皮肤')].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'
