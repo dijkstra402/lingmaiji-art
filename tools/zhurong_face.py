@@ -1,4 +1,4 @@
-"""塑造火神的下颌与颧颊骨相，沿眉骨梳理疏密渐变眉毛。"""
+"""塑造火神骨相，沿实际眉骨梳理神灵的疏密渐变眉毛。"""
 import math
 
 import bpy
@@ -33,29 +33,35 @@ def refine_identity(body):
     body['头脸造型']='宽下颌、颧颊转折和鼻梁承托，眼睑与口唇核心保留连续拓扑'
 
 
-def refine_brows(c,rig,skin,project):
+def refine_brows(c,rig,skin,project,silver=False):
     material=bpy.data.materials['eyebrow']
     shader=material.node_tree.nodes.get('Principled BSDF')
     texture=shader.inputs['Base Color'].links[0].from_node
     for obj in list(c.objects):
         if obj.name.startswith('剑修眉形_'):
             bpy.data.objects.remove(obj,do_unlink=True)
-    # 睫缘仍采样左下角的实色区；缩短图集时保持它的像素位置。
+    # 睫缘沿用左下角实色区，只有火神缩短图集时调整原 UV。
     for obj in c.objects:
-        if obj.name.startswith('剑修眼睑_'):
+        if not silver and obj.name.startswith('剑修眼睑_'):
             for loop in obj.data.uv_layers.active.data:
                 loop.uv.y*=2
-    rng=np.random.default_rng(2803)
-    scale=2
+    rng=np.random.default_rng(2819 if silver else 2803)
+    factor=2 if silver else 1
+    scale=2*factor
     pixels=np.zeros((256*scale,512*scale,4),dtype=np.float32)
-    pixels[:,:,:3]=(.15,.102,.072)
-    for _ in range(940):
+    pixels[:,:,:3]=(.22,.24,.25) if silver else (.15,.102,.072)
+    for _ in range(1160 if silver else 940):
         s=rng.uniform(.005,.99)
         root=rng.uniform(.02,.53)
         ds=min(.997-s,rng.uniform(.011,.021)+s*rng.uniform(.025,.039))
         dv=min(.98-root,rng.uniform(.46,.76)*(1-.55*s))
+        if silver:
+            ds=min(.997-s,(.006+.047*s)*rng.uniform(.7,1.3))
+            dv=min(.98-root,rng.uniform(.42,.72)*(1-.70*s))
+            if s>.15 and root>.3 and rng.random()<.18:
+                dv=-root*.65
         curl=rng.uniform(-.035,.055)
-        color=np.array((.14,.091,.061))*rng.uniform(.80,1.32)
+        color=np.array((.20,.22,.23) if silver else (.14,.091,.061))*rng.uniform(.80,1.32)
         radius=scale*rng.uniform(.48,.67)
         for j in range(15):
             a,b=j/15,(j+1)/15
@@ -74,11 +80,12 @@ def refine_brows(c,rig,skin,project):
             coverage=np.clip(radius*(.97-.73*t)+.5-distance,0,1)
             coverage*=np.minimum(1,t*12+.5)*np.minimum(1,(1-t)*10+.08)
             section=pixels[bottom:top,left:right]
-            section[:,:,:3]=section[:,:,:3]*(1-coverage[:,:,None])+color*coverage[:,:,None]
+            paint=color[None,None,:]*(.78+.60*t)[:,:,None] if silver else color
+            section[:,:,:3]=section[:,:,:3]*(1-coverage[:,:,None])+paint*coverage[:,:,None]
             section[:,:,3]=1-(1-section[:,:,3])*(1-coverage)
-    pixels=pixels.reshape(256,scale,512,scale,4).mean(axis=(1,3))
-    pixels[:4,:4]=(.14,.091,.061,1)
-    image=bpy.data.images.new('祝融_疏密眉丝图集',512,256,alpha=True)
+    pixels=pixels.reshape(256*factor,2,512*factor,2,4).mean(axis=(1,3))
+    pixels[:4*factor,:4*factor]=(.11,.12,.13,1) if silver else (.14,.091,.061,1)
+    image=bpy.data.images.new('蓐收_银灰交错眉丝' if silver else '祝融_疏密眉丝图集',512*factor,256*factor,alpha=True)
     image.pixels.foreach_set(pixels.ravel())
     image.pack()
     texture.image=image
@@ -87,8 +94,8 @@ def refine_brows(c,rig,skin,project):
     eye=rig.data.bones['eye.L'].head_local.lerp(rig.data.bones['eye.R'].head_local,.5)
 
     def sample(sign,s,v,lift):
-        width=.0003+.0070*math.sin(math.pi*(.02+.96*s))**.70*(1-.38*s)
-        z=eye.z+.0192+.009*s+.0018*math.sin(math.pi*s)+(v-.5)*width
+        width=.0003+(.0085 if silver else .0070)*math.sin(math.pi*(.02+.96*s))**.70*(1-.38*s)
+        z=eye.z+.0192+(.0045 if silver else .009)*s+.0018*math.sin(math.pi*s)+(v-.5)*width
         point,normal,_,_=skin.ray_cast((sign*(.012+.060*s),-.35,z),(0,1,0),.6)
         return point+normal*lift,project(point),normal
 
@@ -105,11 +112,16 @@ def refine_brows(c,rig,skin,project):
                 a=base+j*9+k
                 face=(a,a+9,a+10,a+1)
                 cards.faces.append(face if sign==1 else tuple(reversed(face)))
-        for _ in range(88):
+        for _ in range(144 if silver else 88):
             s=rng.uniform(.015,.94)
             root=rng.uniform(.04,.48)
             ds=rng.uniform(.013,.021)+s*rng.uniform(.027,.040)
             dv=min(.98-root,rng.uniform(.43,.73)*(1-.55*s))
+            if silver:
+                ds=(.006+.047*s)*rng.uniform(.7,1.3)
+                dv=min(.98-root,rng.uniform(.42,.72)*(1-.70*s))
+                if s>.15 and root>.3 and rng.random()<.18:
+                    dv=-root*.65
             curl=rng.uniform(-.03,.05)
             radius=rng.uniform(.000023,.000035)
             points=[]
@@ -139,5 +151,5 @@ def refine_brows(c,rig,skin,project):
     obj=fibers.build('剑修眉形_细丝',c,material,rig)
     for loop in obj.data.uv_layers.active.data:
         u,v=loop.uv
-        loop.uv=((.5+2*u)/512,(.5+2*v)/256)
+        loop.uv=((.5+2*u)/(512*factor),(.5+2*v)/(256*factor))
     obj['细丝说明']='独立渐细实体，共用面部插值权重，仅近景保留'

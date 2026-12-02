@@ -17,6 +17,9 @@ from rushou_armor import crown_and_badge,materials
 from rushou_balance import make_balance
 from rushou_belt import tailor_waist
 from rushou_shield import make_shield
+from zhurong_costume import reference
+from zhurong_face import refine_brows
+from zhurong_hair import refine_hair
 
 
 def prepare():
@@ -170,6 +173,21 @@ def actions(rig,scene):
 def main():
     scene,c,rig=prepare()
     identity(c)
+    body=next(o for o in c.objects if o.name.startswith('连续人体_'))
+    donor,project,skin,_,_=reference(body,rig)
+    refine_brows(c,rig,skin,project,silver=True)
+    refine_hair(c,rig,donor,skin,project,silver=True)
+    root=c.objects['蓐收发_汇束发根']
+    lift=max(skin.ray_cast((v.co.x,v.co.y,2),(0,0,-1),.5)[0].z+.0015-v.co.z for v in root.data.vertices)
+    for vertex in root.data.vertices:
+        vertex.co.z+=lift
+    root.data.update()
+    root.vertex_groups.clear()
+    root.vertex_groups.new(name='head').add(list(range(len(root.data.vertices))),1,'REPLACE')
+    root['头皮承托调整米']=float(lift)
+    data=donor.data
+    bpy.data.objects.remove(donor,do_unlink=True)
+    bpy.data.meshes.remove(data)
     mats=materials(c)
     tailor_waist(c,rig,mats)
     crown_and_badge(c,rig,mats)
@@ -203,6 +221,7 @@ def main():
              '造型选择':'银发重甲神将、双锋兽耳冠、兽面锻金甲、守衡前臂盾与悬衡金轮',
              '腰带构造':'三组贯穿叠层调节孔、方衡扣针、双道鞍缝、二十片吊甲革袢及四十枚双端铆接',
              '兽面构造':'连续铸坯、眉鼻口凹凸、鼻孔口缝镶刻、圆钝鎏边回纹与渐收獠牙；胸盾共用',
+             '眉发构造':'1024×512银灰眉图、288根渐细眉丝、64束梳发、八束耳侧鬓发、320根发际细丝与分层银发色',
              '神技动作':['金身','反锋','天秤'],'觉醒':'玄衡金身（美术命名），共享身体与三关节悬衡',
              '武器':weapon.name,'骨骼数':len(rig.data.bones),'基础网格数':sum(o.type=='MESH' for o in c.objects),
              '闭合链环数':232,'状态':'待近景与动作美术验收'}

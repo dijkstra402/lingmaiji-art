@@ -1,4 +1,4 @@
-"""实测祝融眉丝直径、渐细、裁切、面部蒙皮与导出回读。"""
+"""实测神灵眉丝直径、渐细、裁切、面部蒙皮与导出回读。"""
 import argparse
 import json
 import sys
@@ -12,23 +12,29 @@ from mathutils.bvhtree import BVHTree
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from guardian_playback import lod_meshes,play_action
+from god_assets import GODS
 from runtime_emei import apply_surface_modifiers,disconnect_fbx_bones,restore_blink
 
-parser=argparse.ArgumentParser(description='祝融眉毛真实曲面与动作检查')
+parser=argparse.ArgumentParser(description='神灵眉毛真实曲面与动作检查')
+parser.add_argument('--asset',choices=['zhurong','rushou'],default='zhurong')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+god=GODS[args.asset]
+title=god['title']
+asset=god['id']
+factor=2 if args.asset=='rushou' else 1
 if args.format=='source':
-    bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_祝融.blend'))
-    bpy.context.window.scene=bpy.data.scenes['祝融_编辑']
+    bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_'+title+'.blend')))
+    bpy.context.window.scene=bpy.data.scenes[title+'_编辑']
 if args.format=='glb':
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT/'assets/runtime/gods/GOD_ZR.glb'),disable_bone_shape=True)
+    bpy.ops.import_scene.gltf(filepath=str(ROOT/'assets/runtime/gods'/(asset+'.glb')),disable_bone_shape=True)
 if args.format=='fbx':
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.fbx(filepath=str(ROOT/'exports/GOD_ZR/GOD_ZR.fbx'))
+    bpy.ops.import_scene.fbx(filepath=str(ROOT/'exports'/asset/(asset+'.fbx')))
 rig=next(o for o in bpy.data.objects if o.type=='ARMATURE')
 if args.format!='source':
-    scene=bpy.data.scenes.new('祝融眉毛实际游戏回读')
+    scene=bpy.data.scenes.new(title+'眉毛实际游戏回读')
     for obj in [rig,*[o for o in bpy.data.objects if o.type=='MESH']]:
         scene.collection.objects.link(obj)
     bpy.context.window.scene=scene
@@ -41,19 +47,41 @@ for bone in rig.pose.bones:
 bpy.context.view_layer.update()
 material=bpy.data.materials['eyebrow']
 image=material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
-assert tuple(image.size)==(512,256),'轻量眉丝图集尺寸不符'
+assert tuple(image.size)==(512*factor,256*factor),'轻量眉丝图集尺寸不符'
 if args.format=='source':
     assert image.packed_file,'源文件未内嵌眉丝图集'
-pixels=np.array(image.pixels[:],dtype=np.float32).reshape(256,512,4)
-alpha=pixels[8:248,:,3]
-coverage=float((alpha>.5).mean())
-assert .15<coverage<.65,'眉丝裁切过密成块或过疏断裂'
-assert (alpha[-8:]>.5).mean()<(alpha[70:160]>.5).mean()*.25,'眉梢缺少渐隐'
-assert np.all(pixels[:4,:4,3]>.99),'近景细丝与睫缘缺少实色采样区'
-assert not pixels[4:8,:,3].any() and not pixels[249:,:,3].any(),'图集边缘串色'
-report={'格式':args.format,'图集尺寸':[512,256],'有效裁切覆盖率':round(coverage,4),'动作检查':[]}
+
+
+def atlas():
+    pixels=np.array(image.pixels[:],dtype=np.float32).reshape(256*factor,512*factor,4)
+    alpha=pixels[8*factor:248*factor,:,3]
+    coverage=float((alpha>.5).mean())
+    assert .15<coverage<.65,'眉丝裁切过密成块或过疏断裂'
+    assert (alpha[-8*factor:]>.5).mean()<(alpha[70*factor:160*factor]>.5).mean()*.25,'眉梢缺少渐隐'
+    assert np.all(pixels[:4*factor,:4*factor,3]>.99),'近景细丝与睫缘缺少实色采样区'
+    assert not pixels[4*factor:8*factor,:,3].any() and not pixels[249*factor:,:,3].any(),'图集边缘串色'
+    if args.asset=='rushou':
+        assert float(pixels[8*factor:248*factor,:,:3][alpha>.5].std())>.02,'银灰眉丝缺少实际颜色层次'
+    return coverage
+
+
+coverage=atlas()
+report={'格式':args.format,'图集尺寸':[512*factor,256*factor],'有效裁切覆盖率':round(coverage,4),'动作检查':[]}
 if args.format=='source':
-    body=next(o for o in bpy.data.collections['GOD_ZR'].objects if o.name.startswith('连续人体_'))
+    saved=np.asarray(image.pixels[:],dtype=np.float32)
+    damaged=saved.reshape(256*factor,512*factor,4).copy()
+    damaged[:,:,3]=1
+    image.pixels.foreach_set(damaged.ravel())
+    rejected=False
+    try:
+        atlas()
+    except AssertionError:
+        rejected=True
+    assert rejected,'真实裁切图损坏没有被拒绝'
+    image.pixels.foreach_set(saved)
+    atlas()
+    report['真实裁切损坏拒绝后恢复']='通过'
+    body=next(o for o in bpy.data.collections[asset].objects if o.name.startswith('连续人体_'))
     for mod in list(body.modifiers):
         if mod.type=='MASK':
             body.modifiers.remove(mod)
@@ -77,7 +105,7 @@ if args.format=='source':
     report['实体细丝']={'数量':len(rings),'根径微米':[round(float(root.min()*1e6),2),round(float(root.max()*1e6),2)],'最长毫米':round(float(lengths.max()*1000),3)}
     levels=[(body,brows)]
 if args.format!='source':
-    levels=[(o,[o]) for o in lod_meshes([o for o in bpy.data.objects if o.type=='MESH'],args.format,'GOD_ZR')]
+    levels=[(o,[o]) for o in lod_meshes([o for o in bpy.data.objects if o.type=='MESH'],args.format,asset)]
 graph=bpy.context.evaluated_depsgraph_get()
 
 
@@ -129,7 +157,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
             for tri in mesh.loop_triangles:
                 points=[mesh.vertices[i].co for i in tri.vertices]
                 name=obj.data.materials[tri.material_index].name
-                if obj==skin and (args.format=='source' or name=='祝融_皮肤') and all(p.z>eye-.02 and p.y<.02 for p in points):
+                if obj==skin and (args.format=='source' or name==god['skin']+'_皮肤') and all(p.z>eye-.02 and p.y<.02 for p in points):
                     selection[obj]['skin'].append(tri.index)
                 if obj in parts and (args.format=='source' or name=='eyebrow') and all(eye+.016<p.z<eye+.042 and p.y<.02 for p in points):
                     assert tri.area>0,'眉毛实际曲面含零面积面'
@@ -137,7 +165,7 @@ for linear in ([False,True] if args.format=='source' else [True]):
             evaluated.to_mesh_clear()
         assert selection[skin]['skin'] and all(selection[o]['brow'] for o in parts),'实际回读未找到皮肤或眉毛'
         count=0
-        for label in ['眨眼','微笑','凝神','关节检查','焚天']:
+        for label in ['眨眼','微笑','凝神','关节检查',god['skills'][-1]]:
             play_action(rig,[o for o in bpy.data.objects if o.type=='MESH'],label,args.format)
             bpy.context.scene.frame_set(1)
             bpy.context.view_layer.update()
@@ -156,6 +184,6 @@ for linear in ([False,True] if args.format=='source' else [True]):
             for obj,start in zip(parts,baseline):
                 assert np.max(abs(triangles(obj,selection[obj]['brow'])[1]-start))<1e-6,'动作切回后眉毛未复位'
         report['动作检查'].append({'四影响线性':linear,'距离层级':level,'真实姿态数':count,'与皮肤交面':0,'复位':'通过'})
-path=ROOT/'docs'/('祝融眉毛'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')
+path=ROOT/'docs'/(title+'眉毛'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
-print('祝融眉丝实际几何、裁切、表情贴合与复位检查通过。',flush=True)
+print(title+'眉丝实际几何、裁切、表情贴合与复位检查通过。',flush=True)

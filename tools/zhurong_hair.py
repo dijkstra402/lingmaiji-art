@@ -1,4 +1,4 @@
-"""按祝融实际头皮梳理窄束、分层鬓发和错落发际细丝。"""
+"""按神灵实际头皮梳理窄束、分层鬓发和错落发际细丝。"""
 import math
 
 import bpy
@@ -9,8 +9,8 @@ from mathutils.geometry import barycentric_transform
 from geometry import Surface
 
 
-def refine_hair(c,rig,donor,skin,project):
-    solid=bpy.data.materials['hair']
+def refine_hair(c,rig,donor,skin,project,silver=False):
+    solid=bpy.data.materials['蓐收_银灰束发' if silver else 'hair']
     feather=next(o.data.materials[0] for o in c.objects if o.name.startswith('分层束发_梳理发束_'))
     rng=np.random.default_rng(6217)
     y,x=np.mgrid[:512,:512]/512
@@ -21,6 +21,8 @@ def refine_hair(c,rig,donor,skin,project):
     bundles=.11*np.sin(math.tau*(3*x+.04*np.sin(y*math.tau)))+.06*np.sin(math.tau*(8*x-.03*np.cos(y*math.tau*2)))
     pixels=np.ones((512,512,4),dtype=np.float32)
     pixels[:,:,:3]=(np.asarray([.0048,.0038,.0030])[None,None,:]*(1+fibers[:,:,None]+bundles[:,:,None]))**(1/2.2)
+    if silver:
+        pixels[:,:,:3]=np.asarray([.32,.36,.40])[None,None,:]*(1+1.7*fibers+.8*bundles)[:,:,None]
     ends=rng.uniform(.905,.995,96)[lane]
     strand=np.clip((.5+.5*np.cos(phase*math.tau))/.58,0,1)
     pixels[:,:,3]=np.maximum(np.clip((.900-y)/.060,0,1),strand*np.clip((ends-y)/.018,0,1))
@@ -36,14 +38,25 @@ def refine_hair(c,rig,donor,skin,project):
     normal_pixels[:,:,:3]=np.tile(vectors,(1,2,1))*.5+.5
     for mat in [solid,feather]:
         shader=mat.node_tree.nodes.get('Principled BSDF')
-        shader.inputs['Roughness'].default_value=.50
-        shader.inputs['Specular IOR Level'].default_value=.08
+        shader.inputs['Roughness'].default_value=(.60 if mat==solid else .56) if silver else .50
+        shader.inputs['Specular IOR Level'].default_value=.18 if silver else .08
         normal=shader.inputs['Normal'].links[0].from_node
         normal.inputs['Strength'].default_value=.32
     shader=solid.node_tree.nodes.get('Principled BSDF')
-    image=shader.inputs['Base Color'].links[0].from_node.image
+    texture=shader.inputs['Base Color'].links[0].from_node
+    image=texture.image.copy() if silver else texture.image
+    texture.image=image
+    if silver:
+        image.name='蓐收_银灰底发色'
     image.pixels.foreach_set(np.concatenate([pixels,cards],axis=1).astype(np.float32).ravel())
     image.pack()
+    if silver:
+        image=feather.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
+        outer=np.concatenate([pixels,cards],axis=1)
+        outer[:,:,:3]=np.asarray([.58,.62,.65])[None,None,:]*np.tile((1+1.7*fibers+.8*bundles),(1,2))[:,:,None]
+        image.name='蓐收_银丝外层色'
+        image.pixels.foreach_set(outer.astype(np.float32).ravel())
+        image.pack()
     image=shader.inputs['Normal'].links[0].from_node.inputs['Color'].links[0].from_node.image
     image.pixels.foreach_set(normal_pixels.ravel())
     image.pack()
@@ -99,8 +112,9 @@ def refine_hair(c,rig,donor,skin,project):
             for i in range(7):
                 u=i/6
                 theta=sweep+(u-.5)*math.tau/64*(1.13+.025*math.sin(k*2.7))
-                phi=.035+(boundary(theta)-.035)*(1-t)
-                span=.085/(boundary(theta)-.035)
+                end=boundary(theta)+(.018*math.sin(k*2.3)+.009*math.sin(k*5.2) if silver else 0)
+                phi=.035+(end-.035)*(1-t)
+                span=.085/(end-.035)
                 fade=.997-.157*t/span if t<span else .84*(1-t)/(1-span)
                 lift=.00090+.00022*math.sin(math.pi*u)**1.4*(.45+.55*math.sin(math.pi*(.12+.8*t)))+.000025*(k%5)
                 p,_,row=point(theta,phi,lift)
@@ -149,14 +163,15 @@ def refine_hair(c,rig,donor,skin,project):
             base=len(sideburns.vertices)
             for j in range(33):
                 t=j/32
-                probe=Vector((sign*(.079+.007*math.sin(math.pi*t)),eye.y+.055-.026*t,eye.z+.080-.129*t+(k-1.5)*.0008*t))
+                length=.074+.008*math.sin(k*2.4) if silver else .129
+                probe=Vector((sign*(.079+.007*math.sin(math.pi*t)),eye.y+.055-.026*t,eye.z+(.060 if silver else .080)-length*t+(k-1.5)*.0008*t))
                 anchor,_,index,_=skin.find_nearest(probe)
                 normal,_=sample(anchor,index)
                 across=Vector((0,0,1)).cross(normal).normalized()
-                width=(.0054+.0005*math.sin(k*2.8))*(1-t)**.85+.00008
+                width=((.0027 if silver else .0054)+(.00025 if silver else .0005)*math.sin(k*2.8))*(1-t)**.85+(.00005 if silver else .00008)
                 for i in range(5):
                     u=i/4
-                    hit,_,index,_=skin.find_nearest(anchor+across*((k-1.5)*.0027+(u-.5)*width))
+                    hit,_,index,_=skin.find_nearest(anchor+across*((k-1.5)*(.0017 if silver else .0027)+(u-.5)*width))
                     normal,row=sample(hit,index)
                     sideburns.vertex(hit+normal*(.00095+.00022*math.sin(math.pi*u)+.00003*k),row,((513+u*510)/1024,t*.997))
             sideburns.faces.extend((base+j*5+i,base+(j+1)*5+i,base+(j+1)*5+i+1,base+j*5+i+1) for j in range(32) for i in range(4))

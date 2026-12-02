@@ -182,6 +182,7 @@ public static class LingMaiJiImport
             material.SetFloat("_DstBlend", transparent ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.Zero);
             material.SetFloat("_ZWrite", transparent ? 0 : 1);
             material.SetFloat("_AlphaClip", record.alphaMode == "MASK" ? 1 : 0);
+            material.SetFloat("_AlphaToMask", record.alphaMode == "MASK" ? 1 : 0);
             material.SetFloat("_Cutoff", .5f);
             material.SetOverrideTag("RenderType", transparent ? "Transparent" : record.alphaMode == "MASK" ? "TransparentCutout" : "Opaque");
             material.renderQueue = transparent ? (int)RenderQueue.Transparent : record.alphaMode == "MASK" ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;

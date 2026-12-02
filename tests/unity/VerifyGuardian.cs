@@ -100,8 +100,14 @@ public static class VerifyGuardian
         foreach (var record in catalog.materials)
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + record.name + ".mat");
+            Assert.AreEqual(record.alphaMode == "MASK" ? 1f : 0f, material.GetFloat("_AlphaToMask"), "裁切材质的多重采样覆盖设置错误");
             if (record.texture.Length > 0)
                 Assert.IsNotNull(material.GetTexture("_BaseMap"), "底色图片丢失");
+            if (metal && record.name == "eyebrow")
+            {
+                Assert.AreEqual(1024, material.GetTexture("_BaseMap").width, "银灰眉图集宽度丢失");
+                Assert.AreEqual(512, material.GetTexture("_BaseMap").height, "银灰眉图集高度丢失");
+            }
             if (record.normalTexture.Length > 0)
                 Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP") && material.GetTexture("_BumpMap") != null, "切线法线丢失");
             Assert.AreEqual(record.surfaceTexture.Length > 0, material.IsKeywordEnabled("_METALLICSPECGLOSSMAP"), "表面图关键字与实际数据不符");
@@ -368,9 +374,10 @@ public static class VerifyGuardian
         var surfaceDifference = 0f;
         var eyeDifference = 0f;
         var handDifference = 0f;
+        var cutoutDifference = 0f;
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
-        var viewCount = fire ? 35 : metal ? 19 : 13;
+        var viewCount = fire ? 35 : metal ? 21 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : metal ? "蓐收_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -525,7 +532,7 @@ public static class VerifyGuardian
                 camera.transform.LookAt(center + (view == 15 ? Vector3.forward * .13f : Vector3.zero));
                 camera.fieldOfView = 24;
             }
-            if (metal && view >= 17)
+            if (metal && view >= 17 && view <= 18)
             {
                 var joints = instance.GetComponentsInChildren<Transform>(true);
                 var anchor = joints.Single(t => t.name == (view == 17 ? "spine01" : "shield_mount.L"));
@@ -538,6 +545,19 @@ public static class VerifyGuardian
                 camera.fieldOfView = view == 17 ? 22 : 32;
                 light.transform.rotation = Quaternion.LookRotation(-front + Vector3.down * .4f);
             }
+            if (metal && view == 19)
+            {
+                camera.transform.position = new Vector3(-.015f, 1.725f, .55f);
+                camera.transform.LookAt(new Vector3(0, 1.724f, .13f));
+                camera.fieldOfView = 20;
+            }
+            if (metal && view == 20)
+            {
+                camera.transform.position = new Vector3(-.55f, 1.84f, .38f);
+                camera.transform.LookAt(new Vector3(0, 1.78f, 0));
+                camera.fieldOfView = 30;
+                light.transform.rotation = Quaternion.LookRotation(new Vector3(.8f, -.3f, -.5f));
+            }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
             if ((water || wood || metal) && view == 6)
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
@@ -547,6 +567,20 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
+            if (metal && view == 19)
+            {
+                var brow = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/eyebrow.mat");
+                brow.SetFloat("_AlphaToMask", 0);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                cutoutDifference = image.GetPixels().Select((c, i) => Mathf.Abs(c.r - pixels[i].r) + Mathf.Abs(c.g - pixels[i].g) + Mathf.Abs(c.b - pixels[i].b)).Average();
+                Assert.IsTrue(cutoutDifference > .00001f, "裁切多重采样没有参与实际眉丝着色");
+                File.WriteAllBytes(Path.Combine(output, prefix + "-unity-19-关闭裁切抗锯齿.jpg"), image.EncodeToJPG(92));
+                brow.SetFloat("_AlphaToMask", 1);
+                image.SetPixels(pixels);
+                image.Apply();
+            }
             if ((water || wood || metal) && view == 0)
                 normalPixels = pixels;
             if ((water || wood || metal) && view == 6)
@@ -658,6 +692,7 @@ public static class VerifyGuardian
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
+            (metal ? "  \"裁切抗锯齿像素差异\": " + cutoutDifference.ToString(cultureInfo) + ",\n" : "") +
             ((water || wood || metal) ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
             (metal ? "  \"悬衡关节峰值最小角度\": " + balanceJointMovement.ToString(cultureInfo) + ",\n" : "") +
             (metal ? "  \"悬衡切回站立最大误差米\": " + balanceReturnError.ToString(cultureInfo) + ",\n" : "") +
