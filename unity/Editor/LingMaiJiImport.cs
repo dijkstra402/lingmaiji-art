@@ -19,6 +19,7 @@ public static class LingMaiJiImport
         public string texture;
         public string normalTexture;
         public float normalScale;
+        public string surfaceTexture;
         public float metallic;
         public float roughness;
         public float specular;
@@ -68,7 +69,7 @@ public static class LingMaiJiImport
         if (shader == null)
             throw new InvalidOperationException("当前工程需要先安装并启用 URP 14。");
         var catalog = JsonUtility.FromJson<MaterialCatalog>(File.ReadAllText(folder + "/materials.json"));
-        if (catalog.materials.Any(r => r.alphaMode != "OPAQUE" && r.alphaMode != "MASK" && r.alphaMode != "BLEND"))
+        if (catalog.materials.Any(r => r.surfaceTexture == null || r.alphaMode != "OPAQUE" && r.alphaMode != "MASK" && r.alphaMode != "BLEND"))
             throw new InvalidDataException("材质包格式不一致，请使用当前导出脚本重新生成完整目录。");
         Directory.CreateDirectory(folder + "/材质");
         AssetDatabase.Refresh();
@@ -127,6 +128,23 @@ public static class LingMaiJiImport
             if (record.metallic > 0)
                 material.DisableKeyword("_SPECULAR_SETUP");
             material.SetFloat("_Smoothness", 1 - record.roughness);
+            var surfaceProperty = record.metallic == 0 ? "_SpecGlossMap" : "_MetallicGlossMap";
+            material.SetTexture("_SpecGlossMap", null);
+            material.SetTexture("_MetallicGlossMap", null);
+            material.DisableKeyword("_METALLICSPECGLOSSMAP");
+            if (record.surfaceTexture.Length > 0)
+            {
+                var surfacePath = folder + "/textures/" + record.surfaceTexture;
+                var surfaceImporter = (TextureImporter)AssetImporter.GetAtPath(surfacePath);
+                surfaceImporter.sRGBTexture = false;
+                surfaceImporter.textureCompression = TextureImporterCompression.Uncompressed;
+                surfaceImporter.SaveAndReimport();
+                material.SetTexture(surfaceProperty, AssetDatabase.LoadAssetAtPath<Texture2D>(surfacePath));
+                material.SetFloat("_Smoothness", 1);
+                material.SetFloat("_SmoothnessTextureChannel", 0);
+                material.DisableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
             if (record.emissionStrength > 0)
             {
                 var emission = new Color(record.emissionColor[0], record.emissionColor[1], record.emissionColor[2]);

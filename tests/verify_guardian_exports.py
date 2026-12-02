@@ -179,7 +179,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
             skin=next(m for m in spec['materials'] if m['name']==(god['skin']+'_皮肤'))
             assert skin['normalTexture'] and abs(skin['normalScale']-1)<.0001,'神将肌理法线没有保留到 FBX 材质说明'
         for record in spec['materials']:
-            for key in ['texture','normalTexture']:
+            for key in ['texture','normalTexture','surfaceTexture']:
                 if record[key]:
                     assert (path.parent/'textures'/record[key]).is_file(),'FBX 独立图片缺失'
         bpy.ops.import_scene.fbx(filepath=str(path))

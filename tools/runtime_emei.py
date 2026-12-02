@@ -107,8 +107,9 @@ def prepare_runtime(c,rig):
     material.node_tree.links.new(texture.outputs['Color'],shader.inputs['Base Color'])
     normal_nodes=[link.from_node for link in shader.inputs['Normal'].links]
     normal_images=[link.from_node for node in normal_nodes for link in node.inputs['Color'].links]
+    roughness_images=[link.from_node for link in shader.inputs['Roughness'].links]
     for node in list(material.node_tree.nodes):
-        if node not in [texture,shader,*normal_nodes,*normal_images] and node.type!='OUTPUT_MATERIAL':
+        if node not in [texture,shader,*normal_nodes,*normal_images,*roughness_images] and node.type!='OUTPUT_MATERIAL':
             material.node_tree.nodes.remove(node)
     material.name='剑修_皮肤'
     image.file_format='PNG'
@@ -217,10 +218,27 @@ def write_fbx_materials(levels,out):
         texture=shader.inputs['Base Color'].links[0].from_node if linked else None
         mapped=shader.inputs['Normal'].is_linked and shader.inputs['Normal'].links[0].from_node.type=='NORMAL_MAP'
         normal=shader.inputs['Normal'].links[0].from_node if mapped else None
+        surface_texture=''
+        if shader.inputs['Roughness'].is_linked:
+            source=shader.inputs['Roughness'].links[0].from_node.image
+            pixels=np.empty((source.size[1],source.size[0],4),dtype=np.float32)
+            source.pixels.foreach_get(pixels.ravel())
+            roughness=pixels[:,:,0].copy()
+            pixels[:,:,:3]=shader.inputs['Metallic'].default_value if shader.inputs['Metallic'].default_value>0 else .08*shader.inputs['Specular IOR Level'].default_value
+            pixels[:,:,3]=1-roughness
+            packed=bpy.data.images.new('临时游戏表面图',source.size[0],source.size[1],alpha=True)
+            packed.colorspace_settings.name='Non-Color'
+            packed.pixels.foreach_set(pixels.ravel())
+            surface_texture=f'surface_{len(records):02}.png'
+            packed.filepath_raw=str(out/'textures'/surface_texture)
+            packed.file_format='PNG'
+            packed.save()
+            bpy.data.images.remove(packed)
         records.append({'name':mat.name,'color':list(shader.inputs['Base Color'].default_value) if not linked else [1,1,1,1],
                         'texture':Path(texture.image.filepath).name if linked else '',
                         'normalTexture':Path(normal.inputs['Color'].links[0].from_node.image.filepath).name if mapped else '',
                         'normalScale':normal.inputs['Strength'].default_value if mapped else 0,
+                        'surfaceTexture':surface_texture,
                         'metallic':shader.inputs['Metallic'].default_value,'roughness':shader.inputs['Roughness'].default_value,
                         'specular':shader.inputs['Specular IOR Level'].default_value,
                         'alphaMode':'MASK' if mat.get('透明方式')=='MASK' else 'BLEND' if shader.inputs['Alpha'].is_linked else 'OPAQUE'})

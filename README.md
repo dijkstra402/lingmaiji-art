@@ -235,6 +235,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hair.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_eyes.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_identity.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_skin.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
 python3 tools/preview_unity.py --asset zhurong
@@ -255,6 +256,8 @@ python3 tools/preview_unity.py --asset zhurong
 Unity合睑法线与切线在导入阶段按实际闭眼姿态离线标定，再逆蒙皮写回同一个形态。静止部位保留源方向，运行时无需烘焙重算。已有Unity工程需同时更新 `LingMaiJiImport.cs` 和 `LingMaiJiBlinkNormals.cs` 后重新执行角色导入菜单；实际方向误差与静止区域分别由本机检查验证。
 
 合睑方向参照会在临时网格中连接同源且同姿态的连续拆点，正式拓扑与UV保持原样，保留原有硬边与接触层。Unity检查分别报告连续区域方向误差和拆点法线跳变，避免UV边界出现细硬线；已有工程重新执行同一导入菜单即可更新。
+
+祝融皮肤另使用一张1024像素分区粗糙度，沿用原皮肤UV、底色和法线。`tests/verify_zhurong_skin.py` 默认检查源文件，也支持 `-- --format glb` 或 `-- --format fbx`，实测额鼻、眼周、脸颊、唇部与颈部的实际通道。FBX材质说明增加必需的 `surfaceTexture` 字段；旧导出包需用当前脚本重新生成完整目录，再更新Unity导入器。表面图RGB保存反射率或金属度，A保存光滑度，三个距离层级共用；运行时使用URP标准表面图，不增加专用着色器。
 
 ## 仙府青瓷盖碗
 

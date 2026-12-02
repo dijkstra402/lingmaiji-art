@@ -49,6 +49,22 @@ public static class VerifyGuardian
             File.Move(manifest + ".disabled", manifest);
         }
         Assert.IsTrue(rejected, "缺少材质说明必须明确拒绝导入");
+        var originalManifest = File.ReadAllText(manifest);
+        File.WriteAllText(manifest, originalManifest.Replace("\"surfaceTexture\"", "\"旧表面字段\""));
+        rejected = false;
+        try
+        {
+            import();
+        }
+        catch (InvalidDataException)
+        {
+            rejected = true;
+        }
+        finally
+        {
+            File.WriteAllText(manifest, originalManifest);
+        }
+        Assert.IsTrue(rejected, "缺少表面图字段的旧材质包没有被拒绝");
         import();
         var importer = (ModelImporter)AssetImporter.GetAtPath(folder + "/" + asset + ".fbx");
         importer.importNormals = ModelImporterNormals.Calculate;
@@ -85,6 +101,17 @@ public static class VerifyGuardian
                 Assert.IsNotNull(material.GetTexture("_BaseMap"), "底色图片丢失");
             if (record.normalTexture.Length > 0)
                 Assert.IsTrue(material.IsKeywordEnabled("_NORMALMAP") && material.GetTexture("_BumpMap") != null, "切线法线丢失");
+            Assert.AreEqual(record.surfaceTexture.Length > 0, material.IsKeywordEnabled("_METALLICSPECGLOSSMAP"), "表面图关键字与实际数据不符");
+            if (record.surfaceTexture.Length > 0)
+            {
+                var surfacePath = folder + "/textures/" + record.surfaceTexture;
+                var surfaceImporter = (TextureImporter)AssetImporter.GetAtPath(surfacePath);
+                Assert.IsFalse(surfaceImporter.sRGBTexture, "表面数据被当成颜色读取");
+                Assert.AreEqual(TextureImporterCompression.Uncompressed, surfaceImporter.textureCompression, "表面通道遭到有损压缩");
+                Assert.IsNotNull(material.GetTexture(record.metallic == 0 ? "_SpecGlossMap" : "_MetallicGlossMap"), "实际材质丢失表面图");
+                Assert.AreEqual(1, material.GetFloat("_Smoothness"), "表面图被再次乘以全局光滑度");
+                Assert.IsFalse(material.IsKeywordEnabled("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A"), "表面光滑度错误读取了底色透明通道");
+            }
             Assert.AreEqual(record.emissionStrength > 0, material.IsKeywordEnabled("_EMISSION"), "发光材质语义错误");
         }
         var clips = AssetDatabase.LoadAllAssetsAtPath(folder + "/" + asset + ".fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
@@ -235,6 +262,7 @@ public static class VerifyGuardian
         RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
         var emissionDifference = 0f;
         var skinDifference = 0f;
+        var surfaceDifference = 0f;
         var eyeDifference = 0f;
         var viewCount = fire ? 30 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
@@ -352,6 +380,29 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
+            if (fire && view == 28)
+            {
+                var surface = skin.GetTexture("_SpecGlossMap");
+                Assert.IsNotNull(surface, "皮肤没有实际分区表面图");
+                var uniform = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+                uniform.LoadImage(File.ReadAllBytes(folder + "/textures/" + catalog.materials.Single(m => m.name == "祝融_皮肤").surfaceTexture));
+                var reflectance = uniform.GetPixel(0, 0);
+                reflectance.a = .40f;
+                uniform.Reinitialize(1, 1, TextureFormat.RGBA32, false);
+                uniform.SetPixel(0, 0, reflectance);
+                uniform.Apply();
+                skin.SetTexture("_SpecGlossMap", uniform);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                surfaceDifference = image.GetPixels().Select((c, i) => Mathf.Abs(c.r - pixels[i].r) + Mathf.Abs(c.g - pixels[i].g) + Mathf.Abs(c.b - pixels[i].b)).Average();
+                Assert.IsTrue(surfaceDifference > .00001f, "分区粗糙度没有参与实际肤质着色");
+                File.WriteAllBytes(Path.Combine(output, prefix + "-unity-统一肤质.jpg"), image.EncodeToJPG(90));
+                skin.SetTexture("_SpecGlossMap", surface);
+                UnityEngine.Object.DestroyImmediate(uniform);
+                image.SetPixels(pixels);
+                image.Apply();
+            }
             File.WriteAllBytes(Path.Combine(output, prefix + "-unity-" + view + ".jpg"), image.EncodeToJPG(90));
             Debug.Log("静音镜头 " + view + " 的模型颜色覆盖像素 " + pixels.Count(c => Mathf.Abs(c.r - .10f) + Mathf.Abs(c.g - .14f) + Mathf.Abs(c.b - .16f) > .12f));
             Assert.IsTrue(pixels.Count(c => Mathf.Abs(c.r - .10f) + Mathf.Abs(c.g - .14f) + Mathf.Abs(c.b - .16f) > .12f) > pixels.Length * .03f, "预览没有显示实际模型，镜头 " + view);
@@ -417,6 +468,7 @@ public static class VerifyGuardian
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"分区肤质像素差异\": " + surfaceDifference.ToString(cultureInfo) + ",\n" : "") +
             "  \"静音\": true,\n" +
             "  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, title + "Unity检查.json"), report);
