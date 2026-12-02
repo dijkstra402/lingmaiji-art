@@ -370,16 +370,16 @@ def adornments(c,rig,mats):
 
 def awakening(c,rig,mats):
     surface=Surface()
-    for radius in [.29,.37]:
-        count,sides=192,8
+    for radius in [.44,.52]:
+        count,sides=192,12
         base=len(surface.vertices)
         for i in range(count):
             a=math.tau*i/count
             radial=Vector((math.sin(a),0,math.cos(a)))
-            center=Vector((0,.23,1.42))+radial*(radius+.008*math.sin(a*6))
+            center=Vector((0,.23,1.47))+radial*(radius+.008*math.sin(a*6))
             for j in range(sides):
                 b=math.tau*j/sides
-                surface.vertex(center+.003*(radial*math.cos(b)+Vector((0,1,0))*math.sin(b)),{'spine01':1},(i/count,j/sides))
+                surface.vertex(center+.004*(radial*math.cos(b)+Vector((0,1,0))*math.sin(b)),{'spine01':1},(i/count,j/sides))
         for i in range(count):
             for j in range(sides):
                 surface.faces.append((base+i*sides+j,base+((i+1)%count)*sides+j,base+((i+1)%count)*sides+(j+1)%sides,base+i*sides+(j+1)%sides))
@@ -389,6 +389,6 @@ def awakening(c,rig,mats):
         a=math.tau*i/8
         radial=Vector((math.sin(a),0,math.cos(a)))
         tangent=Vector((math.cos(a),0,-math.sin(a)))
-        center=Vector((0,.23,1.42))+radial*.34
+        center=Vector((0,.23,1.47))+radial*.48
         droplet(gems,center,tangent,radial,.032,.062,.008,{'spine01':1})
     finish(gems.build('玄冥觉醒_八枚寒渊玉',c,mats['jade'],rig),.0002)

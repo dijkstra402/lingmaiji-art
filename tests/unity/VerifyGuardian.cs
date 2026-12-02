@@ -280,7 +280,7 @@ public static class VerifyGuardian
         light.type = LightType.Directional;
         light.transform.rotation = Quaternion.Euler(35, 145, 0);
         light.intensity = 1.4f;
-        light.color = new Color(1, .9f, .8f);
+        light.color = water ? new Color(.86f, .94f, 1) : new Color(1, .9f, .8f);
         var ambient = new SphericalHarmonicsL2();
         ambient.AddAmbientLight(new Color(.22f, .26f, .30f));
         RenderSettings.ambientProbe = ambient;
@@ -298,6 +298,8 @@ public static class VerifyGuardian
         var surfaceDifference = 0f;
         var eyeDifference = 0f;
         var handDifference = 0f;
+        var normalPixels = Array.Empty<Color>();
+        var awakeningPixels = 0;
         var viewCount = fire ? 35 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
@@ -438,12 +440,25 @@ public static class VerifyGuardian
                 camera.fieldOfView = 35;
                 UnityEngine.Object.DestroyImmediate(posed);
             }
+            // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
+            if (water && view == 6)
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
+            if (water && view == 0)
+                normalPixels = pixels;
+            if (water && view == 6)
+            {
+                var background = normalPixels[0];
+                awakeningPixels = pixels.Where((color, i) =>
+                    Mathf.Abs(normalPixels[i].r - background.r) + Mathf.Abs(normalPixels[i].g - background.g) + Mathf.Abs(normalPixels[i].b - background.b) < .01f &&
+                    Mathf.Abs(color.r - normalPixels[i].r) + Mathf.Abs(color.g - normalPixels[i].g) + Mathf.Abs(color.b - normalPixels[i].b) > .03f).Count();
+                Assert.IsTrue(awakeningPixels >= 1800, "觉醒寒轮被身体挡住，轮廓外可见像素不足：" + awakeningPixels);
+            }
             if (view >= 30)
             {
                 var strength = skin.GetFloat("_BumpScale");
@@ -545,6 +560,7 @@ public static class VerifyGuardian
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
+            (water ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"分区肤质像素差异\": " + surfaceDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"掌指法线像素差异\": " + handDifference.ToString(cultureInfo) + ",\n" : "") +

@@ -27,6 +27,8 @@ labels=['站立','行走','奔跑','施法','受击','倒地','关节检查','�
 assert len(rig.data.bones)==217,'完整骨架或六处冰肩关节缺失'
 assert {a.name for a in bpy.data.actions}=={rig.name+'_'+label for label in labels},'十四动作不符'
 assert len(bpy.data.collections['GOD_XM_AWK'].objects)==2,'觉醒应只有双寒轮和八枚寒玉'
+halo=bpy.data.collections['GOD_XM_AWK'].objects['玄冥觉醒_双重寒轮']
+assert max(v.co.x for v in halo.data.vertices)-min(v.co.x for v in halo.data.vertices)>1.,'觉醒轮廓仍被身体包住'
 assert len(ornaments)==9,'冠、肩和胸腰佩件缺失'
 assert not any(o.name.startswith(('火祭','剑修束发_','守脉袍_')) for o in meshes),'残留其他神灵或门派部件'
 for obj in [*meshes,*bpy.data.collections['GOD_XM_AWK'].objects]:
@@ -84,6 +86,12 @@ def closed(obj):
 
 
 records=[closed(obj) for obj in ornaments]
+for obj in bpy.data.collections['GOD_XM_AWK'].objects:
+    obj.hide_set(False)
+awake_records=[closed(obj) for obj in bpy.data.collections['GOD_XM_AWK'].objects]
+for obj in bpy.data.collections['GOD_XM_AWK'].objects:
+    obj.hide_set(True)
+assert next(row for row in awake_records if row['名称']=='玄冥觉醒_双重寒轮')['部件Euler']==[0,0],'觉醒双轮缺少闭合环状实体'
 assert next(row for row in records if row['名称']=='玄冥饰_五重镂冰冠')['部件Euler']==[0]*5,'五重冰冠不是真实通孔'
 assert next(row for row in records if row['名称']=='玄冥饰_冠上冰玉')['部件Euler']==[2]*5,'五枚冰玉不是独立闭合体'
 damaged=c.objects['玄冥饰_五重镂冰冠'].copy()
@@ -195,7 +203,7 @@ for linear in [False,True]:
 if failures:
     Path('/private/tmp/xuanming-clearance-failures.json').write_text(json.dumps(failures,ensure_ascii=False,indent=2)+'\n')
 assert not failures,'玄寒衣冠外表面与皮肤动作穿插，详见本地失败报告：'+str(failures[:3])
-(ROOT/'docs/玄冥源检查.json').write_text(json.dumps({'实体':records,'错误拒绝及原件恢复':'通过','颈口皮肤连续':'48条真实射线及裁切损坏恢复通过',
+(ROOT/'docs/玄冥源检查.json').write_text(json.dumps({'实体':records,'觉醒实体':awake_records,'错误拒绝及原件恢复':'通过','颈口皮肤连续':'48条真实射线及裁切损坏恢复通过',
     '骨骼数':len(rig.data.bones),'姿态数':sum(len(row['检查帧']) for row in results),'动作':results,
     '间隙范围':'衣冠、长发与靴外表面对完整皮肤；靴底内部包覆被隐藏足底，不作零交面判定',
     '结果':'通过','美术终审':'待近景与动作验收'},ensure_ascii=False,indent=2)+'\n')
