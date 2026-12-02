@@ -1,8 +1,11 @@
-"""按真实掌面和指关节把浅褶烘入既有肤质图，不叠放指甲几何。"""
+"""拟合皮肤内的指关节与局部蒙皮，并在既有肤质图中细化掌指浅褶。"""
 import math
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from human_topology import normalized
 
 
 def hand_frame(rig,side):
@@ -11,6 +14,105 @@ def hand_frame(rig,side):
     across=rig.data.bones['finger2-1.'+side].head_local-rig.data.bones['finger5-1.'+side].head_local
     across=(across-forward*across.dot(forward)).normalized()
     return origin,across,forward,forward.cross(across)*(1 if side=='R' else -1)
+
+
+def refit_hand_joints(body,rig):
+    """在中立皮肤内拟合指关节，保留网格与手腕以上的骨架。"""
+    evaluation=body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh=evaluation.to_mesh()
+    mesh.calc_loop_triangles()
+    points=[v.co.copy() for v in mesh.vertices]
+    rows=[{body.vertex_groups[g.group].name:g.weight for g in v.groups if body.vertex_groups[g.group].name in rig.data.bones} for v in mesh.vertices]
+    faces=[tuple(t.vertices) for t in mesh.loop_triangles]
+    evaluation.to_mesh_clear()
+    hand={i for i,row in enumerate(rows) if sum(w for n,w in row.items() if n.startswith(('wrist.','metacarpal','finger')) and n.endswith('.R'))>.1}
+    surface=BVHTree.FromPolygons(points,[t for t in faces if all(i in hand for i in t)],all_triangles=True)
+    dorsal=hand_frame(rig,'R')[3]
+    heads={}
+    tails={}
+    axes={b.name:b.matrix_local.to_3x3().col[2].copy() for b in rig.data.bones if b.name.startswith(('finger','metacarpal'))}
+    for finger in range(1,6):
+        ids={i for i,row in enumerate(rows) if sum(w for n,w in row.items() if n.startswith(f'finger{finger}-') and n.endswith('.R'))>.3}
+        segment=BVHTree.FromPolygons(points,[t for t in faces if all(i in ids for i in t)],all_triangles=True)
+        for joint in range(1,5):
+            bone=rig.data.bones[f'finger{finger}-{min(joint,3)}.R']
+            tangent=(bone.tail_local-bone.head_local).normalized()
+            normal=(dorsal-tangent*dorsal.dot(tangent)).normalized()
+            point=bone.head_local.copy() if joint<4 else bone.head_local.lerp(bone.tail_local,.8)
+            original=point.copy()
+            # 末节在甲床内部取截面，再沿相同轴线延伸，避免在指尖端盖外查询空截面。
+            for axis in ([normal] if joint==1 else [normal,tangent.cross(normal).normalized(),normal]):
+                tree=surface if joint==1 else segment
+                a=tree.ray_cast(point+axis*.04,-axis,.08)[0]
+                b=tree.ray_cast(point-axis*.04,axis,.08)[0]
+                assert a is not None and b is not None,'关节截面未命中真实皮肤：'+str((finger,joint))
+                point=(a+b)/2
+            if joint<4:
+                heads[f'finger{finger}-{joint}.R']=point
+                continue
+            tails[f'finger{finger}-3.R']=bone.tail_local+point-original
+    body['指关节拟合最大位移米']=max((p-rig.data.bones[n].head_local).length for n,p in heads.items())
+    bpy.ops.object.select_all(action='DESELECT')
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active=rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for side in ['R','L']:
+        for finger in range(1,6):
+            for joint in range(1,4):
+                key=f'finger{finger}-{joint}.R'
+                bone=rig.data.edit_bones[f'finger{finger}-{joint}.'+side]
+                a=heads[key]
+                b=heads[f'finger{finger}-{joint+1}.R'] if joint<3 else tails[key]
+                bone.head=Vector((-a.x,a.y,a.z)) if side=='L' else a
+                bone.tail=Vector((-b.x,b.y,b.z)) if side=='L' else b
+                bone.align_roll(axes[bone.name])
+                if joint==1 and finger>1:
+                    bone.parent.tail=bone.head
+                    bone.parent.align_roll(axes[bone.parent.name])
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.context.view_layer.update()
+
+
+def refine_hand_weights(body,rig):
+    donor=body.copy()
+    donor.data=body.data.copy()
+    bpy.context.scene.collection.objects.link(donor)
+    original=[{donor.vertex_groups[g.group].name:g.weight for g in v.groups if donor.vertex_groups[g.group].name in rig.data.bones} for v in donor.data.vertices]
+    bpy.ops.object.select_all(action='DESELECT')
+    donor.select_set(True)
+    bpy.context.view_layer.objects.active=donor
+    donor.data.use_paint_mask_vertex=True
+    updates={}
+    for side in ['L','R']:
+        for finger in range(1,6):
+            names=[f'finger{finger}-{j}.'+side for j in range(1,4)]
+            names.append(rig.data.bones[names[0]].parent.name)
+            ids={i for i,row in enumerate(original) if sum(w for n,w in row.items() if n.startswith(f'finger{finger}-') and n.endswith('.'+side))>.05 and max(range(1,6),key=lambda f:sum(w for n,w in row.items() if n.startswith(f'finger{f}-') and n.endswith('.'+side)))==finger}
+            for vertex in donor.data.vertices:
+                vertex.select=vertex.index in ids
+            bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+            for name in names:
+                donor.vertex_groups.active_index=donor.vertex_groups[name].index
+                bpy.ops.object.vertex_group_smooth(group_select_mode='ACTIVE',factor=.65,repeat=10)
+            bpy.ops.object.mode_set(mode='OBJECT')
+            for i in ids:
+                kept={n:w for n,w in original[i].items() if n not in names}
+                moving={donor.vertex_groups[g.group].name:g.weight for g in donor.data.vertices[i].groups if donor.vertex_groups[g.group].name in names}
+                total=sum(moving.values())
+                assert total>0,'原生平滑没有保留指骨权重'
+                updates[i]=normalized({**kept,**{n:w*(1-sum(kept.values()))/total for n,w in moving.items()}})
+    for name in {n for i,row in updates.items() for n in set(row)|set(original[i])}:
+        body.vertex_groups[name].remove(list(updates))
+    for i,row in updates.items():
+        for name,weight in row.items():
+            body.vertex_groups[name].add([i],weight,'REPLACE')
+    data=donor.data
+    bpy.data.objects.remove(donor,do_unlink=True)
+    bpy.data.meshes.remove(data)
+    bpy.context.view_layer.objects.active=body
+    body.select_set(True)
+    body['指节权重']='逐指骨链原生平滑，保留原近端承托与四影响，不向邻指增加骨骼影响'
+    bpy.context.view_layer.update()
 
 
 def hand_roughness(body,rig,values):

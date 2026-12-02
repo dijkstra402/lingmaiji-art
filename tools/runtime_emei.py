@@ -148,6 +148,12 @@ def prepare_runtime(c,rig):
                 protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
                 # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
                 protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
+                if c.name=='GOD_ZR':
+                    # 屈曲区的混合权重支撑圈塌缩后会在深弯时反折，刚性指段仍参与减面。
+                    deform=editable.verts.layers.deform.active
+                    finger_groups={g.index for g in obj.vertex_groups if g.name.startswith('finger')}
+                    hand_groups={g.index for g in obj.vertex_groups if g.name.startswith(('wrist.','metacarpal','finger'))}
+                    protected_vertices.update(v for v in editable.verts if sum(w for i,w in v[deform].items() if i in finger_groups)>.05 and sum(w>.02 for i,w in v[deform].items() if i in hand_groups)>1)
                 for face in editable.faces:
                     if all(v not in protected_vertices for v in face.verts):
                         face.select_set(True)

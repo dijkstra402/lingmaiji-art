@@ -20,7 +20,7 @@ from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows,refine_identity
 from zhurong_eyes import add_waterline,refine_eyes,refine_lid_volume,refine_orbits
 from zhurong_hair import refine_hair
-from zhurong_hands import refine_hand_detail
+from zhurong_hands import refine_hand_detail,refine_hand_weights,refit_hand_joints
 from zhurong_skin import refine_skin_response
 
 
@@ -268,6 +268,8 @@ def awakening(c,rig,mats):
 
 def main(sculpt=False):
     scene,c,rig,body=prepare()
+    refit_hand_joints(body,rig)
+    refine_hand_weights(body,rig)
     refine_identity(body)
     refine_orbits(body,next(o for o in c.objects if o.name.startswith('双眼_')),rig)
     paint_skin(body)
