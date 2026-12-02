@@ -9,4 +9,6 @@ GODS={
                'skills':['炎爆','火环','焚天'],'attack':'施法'},
     'xuanming':{'id':'GOD_XM','title':'玄冥','skin':'玄冥','weapon':None,
                 'skills':['冰封','寒潮','冰狱'],'attack':'施法'},
+    'jumang':{'id':'GOD_JM','title':'句芒','skin':'句芒','weapon':None,
+              'skills':['万木生','藤甲','枝缠'],'attack':'施法'},
 }

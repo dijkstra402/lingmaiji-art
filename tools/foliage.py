@@ -122,6 +122,20 @@ class LeafMesh:
         c['叶片数']=len(self.roots)
         return obj
 
+    def add_oriented(self,start,end,width,bend,shade,normal,weights):
+        """将既有闭合叶型放到角色曲面，保留根尖和图集，并传入明确骨骼权重。"""
+        start,end=Vector(start),Vector(end)
+        forward=(end-start).normalized()
+        up=Vector(normal)-forward*Vector(normal).dot(forward)
+        up.normalize()
+        across=up.cross(forward).normalized()
+        first=len(self.surface.vertices)
+        self.add((0,0,0),((end-start).length,0,0),width,bend,shade)
+        for i in range(first,len(self.surface.vertices)):
+            p=Vector(self.surface.vertices[i])
+            self.surface.vertices[i]=tuple(start+forward*p.x+across*p.y+up*p.z)
+            self.surface.weights[i]=weights
+
 
 def woody_path(surface,points,radii,seams,period=.4,segments=12):
     points=[Vector(p) for p in points]

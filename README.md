@@ -299,6 +299,24 @@ python3 tools/preview_unity.py --asset xuanming
 
 正式游戏文件为 `assets/runtime/gods/GOD_XM.glb`，正常和觉醒各有三级标准场景。Unity菜单为“灵脉纪/导入玄冥”，预制体默认隐藏觉醒附加网格。FBX与独立图片只按需生成，检查后清理；不保存一次性Unity工程或云端流水线。源检查包含真实冠饰破损拒绝与恢复、颈口48条射线及裁切恢复、两种蒙皮和完整皮肤动作间隙；靴底内部包覆隐藏足底，不作零交面判定。
 
+## 句芒
+
+`assets/灵脉纪_句芒.blend` 保存木系治疗神的春木衣冠、栗墨束发、双藤五枝冠、叠叶肩饰和“万木羽相”觉醒外观。万木生、藤甲、枝缠来自原策划；觉醒名称与枝羽造型为本库美术设计。源文件有225根骨骼、十四段动作，正常与觉醒共享连续身体。
+
+觉醒包含48片长飞羽、144片短覆羽、48根羽轴和八段翼根承托。每侧四个翼关节有独立父子链；基础动作显式复位翼骨，支持从神技峰值直接切回站立。长飞羽单独细分，短覆羽分三行错排；两张1024像素羽枝图在整套羽翼中共用。枝冠和肩饰沿用草木库的闭合叶型与标准图片，并保留可编辑控制点。
+
+```sh
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/build_jumang.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_jumang.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset jumang --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset jumang --format glb
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset jumang --format fbx
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_guardian_exports.py -- --asset jumang --format fbx
+python3 tools/preview_unity.py --asset jumang
+```
+
+正式游戏文件为 `assets/runtime/gods/GOD_JM.glb`，Unity菜单为“灵脉纪/导入句芒”。源检查实测实体闭合、部件内部自交、破损叶片拒绝与恢复、翼骨运动及两种蒙皮的260个姿态；游戏回读另验证三档共45片冠肩叶均闭合。本机Unity实际烘出觉醒顶点检查运动和复位，预览始终静音。当前已通过本批结构与游戏回读，整体美术仍须继续精修；手工改模后需保存源文件并将必要调整同步回制作参数。
+
 ## 完整范围
 
 四种玩家体型、六门派服装、NPC 与怪物首领、十五位神灵及觉醒外观、服装配件武器、坐骑宠物，以及策划地图所需场景模块。当前已生成首批模块及四体型基础，不代表全量完成。

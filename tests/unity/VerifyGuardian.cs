@@ -17,11 +17,12 @@ public static class VerifyGuardian
         var earth = asset == "GOD_TD";
         var fire = asset == "GOD_ZR";
         var water = asset == "GOD_XM";
-        var title = earth ? "行脚土地" : fire ? "祝融" : water ? "玄冥" : "镇脉神将";
-        var prefix = earth ? "earthgod" : fire ? "zhurong" : water ? "xuanming" : "guardian";
+        var wood = asset == "GOD_JM";
+        var title = earth ? "行脚土地" : fire ? "祝融" : water ? "玄冥" : wood ? "句芒" : "镇脉神将";
+        var prefix = earth ? "earthgod" : fire ? "zhurong" : water ? "xuanming" : wood ? "jumang" : "guardian";
         var folder = "Assets/LingMaiJi/" + asset;
-        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : water ? new[] { "冰封", "寒潮", "冰狱" } : new[] { "破阵", "军魂", "守关" };
-        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : water ? LingMaiJiImport.ImportXuanming : LingMaiJiImport.ImportGuardian;
+        var skills = earth ? new[] { "缩地", "招财", "土遁" } : fire ? new[] { "炎爆", "火环", "焚天" } : water ? new[] { "冰封", "寒潮", "冰狱" } : wood ? new[] { "万木生", "藤甲", "枝缠" } : new[] { "破阵", "军魂", "守关" };
+        Action import = earth ? (Action)LingMaiJiImport.ImportEarthgod : fire ? LingMaiJiImport.ImportZhurong : water ? LingMaiJiImport.ImportXuanming : wood ? LingMaiJiImport.ImportJumang : LingMaiJiImport.ImportGuardian;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         ShaderUtil.allowAsyncCompilation = false;
         AudioListener.volume = 0;
@@ -156,6 +157,35 @@ public static class VerifyGuardian
         var fistJointMovement = 0f;
         var fistReturnError = 0f;
         var fistReferenceError = 0f;
+        var wingJointMovement = 0f;
+        var wingReturnError = 0f;
+        if (wood)
+        {
+            var wingBones = instance.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("wing_", StringComparison.Ordinal)).ToArray();
+            Assert.AreEqual(8, wingBones.Length, "句芒缺少八处独立羽翼关节");
+            aura.gameObject.SetActive(true);
+            var wingMesh = new Mesh();
+            wingJointMovement = float.MaxValue;
+            foreach (var label in skills)
+            {
+                var clip = clips.Single(c => c.name.Contains(label));
+                clip.SampleAnimation(instance, 0);
+                var rotations = wingBones.Select(t => t.localRotation).ToArray();
+                aura.BakeMesh(wingMesh);
+                var rest = wingMesh.vertices;
+                clip.SampleAnimation(instance, clip.length * .5f);
+                wingJointMovement = Mathf.Min(wingJointMovement, wingBones.Select((t, i) => Quaternion.Angle(rotations[i], t.localRotation)).Min());
+                aura.BakeMesh(wingMesh);
+                Assert.IsTrue(wingMesh.vertices.Select((v, i) => Vector3.Distance(v, rest[i])).Max() > .03f, "实际羽片没有随关节运动：" + label);
+                clips.Single(c => c.name.Contains("站立")).SampleAnimation(instance, 0);
+                aura.BakeMesh(wingMesh);
+                wingReturnError = Mathf.Max(wingReturnError, wingMesh.vertices.Select((v, i) => Vector3.Distance(v, rest[i])).Max());
+            }
+            Assert.IsTrue(wingJointMovement > 1, "实际神技没有驱动全部羽翼关节");
+            Assert.IsTrue(wingReturnError < .00002f, "从神技峰值切回站立后羽翼仍未复位");
+            UnityEngine.Object.DestroyImmediate(wingMesh);
+            aura.gameObject.SetActive(false);
+        }
         if (fire)
         {
             var palms = instance.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("fx_palm.")).ToArray();
@@ -280,7 +310,7 @@ public static class VerifyGuardian
         light.type = LightType.Directional;
         light.transform.rotation = Quaternion.Euler(35, 145, 0);
         light.intensity = 1.4f;
-        light.color = water ? new Color(.86f, .94f, 1) : new Color(1, .9f, .8f);
+        light.color = water ? new Color(.86f, .94f, 1) : wood ? new Color(.96f, 1, .90f) : new Color(1, .9f, .8f);
         var ambient = new SphericalHarmonicsL2();
         ambient.AddAmbientLight(new Color(.22f, .26f, .30f));
         RenderSettings.ambientProbe = ambient;
@@ -301,7 +331,7 @@ public static class VerifyGuardian
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
         var viewCount = fire ? 35 : 13;
-        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : "镇脉_皮肤") + ".mat");
+        var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
         {
@@ -441,7 +471,7 @@ public static class VerifyGuardian
                 UnityEngine.Object.DestroyImmediate(posed);
             }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
-            if (water && view == 6)
+            if ((water || wood) && view == 6)
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
@@ -449,15 +479,15 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
-            if (water && view == 0)
+            if ((water || wood) && view == 0)
                 normalPixels = pixels;
-            if (water && view == 6)
+            if ((water || wood) && view == 6)
             {
                 var background = normalPixels[0];
                 awakeningPixels = pixels.Where((color, i) =>
                     Mathf.Abs(normalPixels[i].r - background.r) + Mathf.Abs(normalPixels[i].g - background.g) + Mathf.Abs(normalPixels[i].b - background.b) < .01f &&
                     Mathf.Abs(color.r - normalPixels[i].r) + Mathf.Abs(color.g - normalPixels[i].g) + Mathf.Abs(color.b - normalPixels[i].b) > .03f).Count();
-                Assert.IsTrue(awakeningPixels >= 1800, "觉醒寒轮被身体挡住，轮廓外可见像素不足：" + awakeningPixels);
+                Assert.IsTrue(awakeningPixels >= 1800, "觉醒外观被身体挡住，轮廓外可见像素不足：" + awakeningPixels);
             }
             if (view >= 30)
             {
@@ -560,7 +590,9 @@ public static class VerifyGuardian
             "  \"睑骨位移最大误差米\": " + maxTravelError.ToString(cultureInfo) + ",\n" +
             "  \"发光像素差异\": " + emissionDifference.ToString(cultureInfo) + ",\n" +
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
-            (water ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
+            ((water || wood) ? "  \"觉醒轮廓外可见像素\": " + awakeningPixels + ",\n" : "") +
+            (wood ? "  \"羽翼关节峰值最小角度\": " + wingJointMovement.ToString(cultureInfo) + ",\n" : "") +
+            (wood ? "  \"羽翼切回站立最大误差米\": " + wingReturnError.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"分区肤质像素差异\": " + surfaceDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"掌指法线像素差异\": " + handDifference.ToString(cultureInfo) + ",\n" : "") +

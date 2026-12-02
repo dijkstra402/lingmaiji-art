@@ -20,7 +20,7 @@ parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','grip','hand-palm','hand-back','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','握拳','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天','冰封','寒潮','冰狱'],default='站立')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','握拳','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天','冰封','寒潮','冰狱','万木生','藤甲','枝缠'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
@@ -64,7 +64,7 @@ if args.format=='fbx':
         obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name==asset+'_AWKFX' and args.view!='awakening')
 scene=bpy.context.scene
 if args.skin_normal=='off':
-    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色','祝融_祭火肤色','祝融_皮肤','玄冥_清寒肤色','玄冥_皮肤'])
+    material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色','祝融_祭火肤色','祝融_皮肤','玄冥_清寒肤色','玄冥_皮肤','句芒_春和肤色','句芒_皮肤'])
     material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')
@@ -100,7 +100,7 @@ if args.view=='eyes':
 if args.view=='armor':
     points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
 if args.view=='crown':
-    points=[p for p in points if abs(p.x)<.16 and 1.755<p.z<1.98]
+    points=[p for p in points if abs(p.x)<(.28 if args.asset=='jumang' else .16) and 1.755<p.z<(2.16 if args.asset=='jumang' else 1.98)]
 if args.view=='grip':
     center=rig.matrix_world@rig.pose.bones['wrist.R'].head
     points=[p for p in points if (p-center).length<.17]

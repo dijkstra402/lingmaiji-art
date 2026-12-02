@@ -52,13 +52,17 @@ for obj in bpy.data.objects:
     if obj.type=='MESH':
         obj.hide_viewport=True
 probe_bones=['garment_shoulder.L','garment_shoulder.R','orbicularis03.L','orbicularis03.R','orbicularis04.L','orbicularis04.R']
-if args.asset in ['zhurong','xuanming']:
+if args.asset in ['zhurong','xuanming','jumang']:
     probe_bones.extend(['fx_palm.L','fx_palm.R'])
 if args.asset=='xuanming':
     probe_bones.extend('ice_shoulder'+str(i)+'.'+side for side in ['L','R'] for i in range(3))
+if args.asset=='jumang':
+    probe_bones.extend('leaf_shoulder'+str(i)+'.'+side for side in ['L','R'] for i in range(3))
+    probe_bones.extend('wing_'+part+'.'+side for side in ['L','R'] for part in ['root','arm','hand','tip'])
+probe_labels=['行走','奔跑',god['attack'],'关节检查',*(labels if args.asset=='jumang' else [labels[2]]),'眨眼']
 probes={name:source_rig.matrix_world@(source_rig.data.bones[name].head_local+Vector((.07,.05,.08))) for name in probe_bones}
 shoulders={}
-for label in ['行走','奔跑',god['attack'],'关节检查',labels[2],'眨眼']:
+for label in probe_labels:
     action=bpy.data.actions[source_rig.name+'_'+label]
     source_rig.animation_data.action=action
     source_rig.animation_data.action_slot=action.slots[0]
@@ -204,7 +208,7 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
         continue
     assert len(meshes)==4,'神将应有三个距离网格和一个觉醒附加网格'
     groom=bpy.data.materials['行脚_霜眉银须' if earth else 'eyebrow'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
-    assert tuple(groom.size)==((512,256) if args.asset in ['zhurong','xuanming'] else (512,512)),'眉须回读图集尺寸不符'
+    assert tuple(groom.size)==((512,256) if args.asset in ['zhurong','xuanming','jumang'] else (512,512)),'眉须回读图集尺寸不符'
     skin=bpy.data.materials[(god['skin']+'_皮肤')].node_tree.nodes.get('Principled BSDF')
     normal=skin.inputs['Normal'].links[0].from_node
     assert normal.type=='NORMAL_MAP' and tuple(normal.inputs['Color'].links[0].from_node.image.size)==(2048,2048),'实际游戏回读丢失二千像素肤质法线'
@@ -228,8 +232,36 @@ for asset,folder,skinned in [(asset_id,'gods',True)]+([(weapon_id,'weapons',Fals
     expected_counts=catalog['运行时']['层级三角面'] if args.format=='glb' else spec['lodTriangleCounts']
     assert triangles==expected_counts,'实际距离模型与交付清单不一致'
     assert triangles[0]>triangles[1]>triangles[2],'距离层级没有实际减少几何'
+    if args.asset=='jumang':
+        for obj in levels:
+            leaf_faces=[tuple(t.vertices) for t in obj.data.loop_triangles if obj.data.materials[t.material_index].name=='句芒_春叶叶脉']
+            ids=sorted({i for face in leaf_faces for i in face})
+            remap={old:new for new,old in enumerate(ids)}
+            data=bpy.data.meshes.new('实际游戏春叶实测')
+            data.from_pydata([obj.data.vertices[i].co for i in ids],[],[tuple(remap[i] for i in face) for face in leaf_faces])
+            volume=bmesh.new()
+            volume.from_mesh(data)
+            bmesh.ops.remove_doubles(volume,verts=list(volume.verts),dist=.0000001)
+            assert all(edge.is_manifold for edge in volume.edges),'实际游戏叶片有破口或简化塌缩'
+            assert volume.calc_volume(signed=True)>0,'实际游戏春叶内外朝向反转'
+            unseen=set(volume.verts)
+            euler=[]
+            while unseen:
+                stack=[unseen.pop()]
+                group=set(stack)
+                while stack:
+                    for edge in stack.pop().link_edges:
+                        for vertex in edge.verts:
+                            if vertex in unseen:
+                                unseen.remove(vertex)
+                                group.add(vertex)
+                                stack.append(vertex)
+                euler.append(len(group)-len({e for v in group for e in v.link_edges})+len({f for v in group for f in v.link_faces}))
+            assert euler==[2]*45,'实际游戏文件没有保留四十五片完整闭合春叶'
+            volume.free()
+            bpy.data.meshes.remove(data)
     shoulder_error=0
-    for label in ['行走','奔跑',god['attack'],'关节检查',labels[2],'眨眼']:
+    for label in probe_labels:
         action=play_action(rig,levels,label,args.format)
         for frame in [1,7,13,19,25]:
             scene.frame_set(frame)

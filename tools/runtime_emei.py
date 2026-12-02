@@ -127,7 +127,7 @@ def prepare_runtime(c,rig):
         for source in meshes:
             if level>0 and source.name.startswith(('分层束发_发际细丝','剑修束发_前发散丝','剑修眉形_细丝','剑修眼睑_睫缘细丝','神将须_近景细丝','神将甲_革带鞍缝.','行脚须_近景细丝','行脚髭_近景细丝','行脚鬓_耳前散丝','行脚鬓_发际绒丝')):
                 continue
-            if level==2 and source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹','火祭衣_焰绣_','火祭衣_束腰鞍缝','火祭饰_带钩金错纹','火祭履_纳底针脚','火祭履_拼缝针脚','火祭履_压边','玄冥衣_水纹绣_','玄冥履_纳底针脚','玄冥履_拼缝针脚','玄冥履_压边')):
+            if level==2 and (source.get('远景移除') or source.name.startswith(('剑修口腔_','守脉袍_云山绣纹','云岫剑_剑根铭纹','火祭衣_焰绣_','火祭衣_束腰鞍缝','火祭饰_带钩金错纹','火祭履_纳底针脚','火祭履_拼缝针脚','火祭履_压边','玄冥衣_水纹绣_','玄冥履_纳底针脚','玄冥履_拼缝针脚','玄冥履_压边'))):
                 continue
             obj=source.copy()
             obj.data=source.data.copy()
@@ -139,6 +139,7 @@ def prepare_runtime(c,rig):
             protected=source.name.startswith(('连续人体_','双眼_','剑修眉形_底色','神将须_毛簇卡片','行脚须_毛簇卡片'))
             layered=source.name in ['守脉袍_束腰','火祭眼_睑缘湿线'] or source.name.startswith(('守脉袍_交领上衣','守脉袍_双层交领','守脉袍_肩部裁片','守脉袍_后肩覆片','守脉袍_叠叶肩甲','火祭衣_前斜帛','火祭衣_背斜帛','火祭衣_过肩帛','火祭衣_裙片_'))
             layered=layered or source.name.startswith(('玄冥衣_交领上衣','玄冥衣_双层交领','玄冥衣_后肩覆片','玄冥衣_独立袍片_','玄冥衣_双飘带','玄冥衣_宽袖'))
+            layered=layered or source.get('运行时保留薄层')
             ratio=.90 if level==2 and source.name.startswith('守脉袍_交领上衣') else .5 if level==2 and source.name=='守脉袍_束腰' else 1 if level==0 or layered else .75 if level==1 and source==body else 1 if level==1 and protected else .45 if level==1 else .35 if protected else .18
             if c.name=='CHR_M01_EM01' and level==2 and source==body:
                 ratio=.18
@@ -148,10 +149,10 @@ def prepare_runtime(c,rig):
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
+                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM'] and abs(abs(v.co.x)-.033)<.023 and 1.682<v.co.z<1.720 and v.co.y<-.125}
                 # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
                 protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590<v.co.z<1.650 and v.co.y<-.120)
-                if c.name in ['GOD_ZR','GOD_XM']:
+                if c.name in ['GOD_ZR','GOD_XM','GOD_JM']:
                     # 屈曲区的混合权重支撑圈塌缩后会在深弯时反折，刚性指段仍参与减面。
                     deform=editable.verts.layers.deform.active
                     finger_groups={g.index for g in obj.vertex_groups if g.name.startswith('finger')}
@@ -182,7 +183,7 @@ def prepare_runtime(c,rig):
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
                 modifier.use_collapse_triangulate=True
-                if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM'] and source.name.startswith(('神将盔_赤缨纤穗','神将盔_护翎脉纹_','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线','行脚物_布帽六瓣缝','行脚物_葫芦盘绳','山枣杖_握区止滑麻缠','火祭衣_裙边_','火祭衣_焰绣_','火祭衣_束腰鞍缝','火祭饰_带钩金错纹','火祭履_纳底针脚','火祭履_拼缝针脚','火祭衣_前斜帛_缉边','火祭衣_背斜帛_缉边','火祭饰_项珠绳','玄冥衣_袖口缉线','玄冥衣_领边金线','玄冥衣_云肩缉边','玄冥衣_袍片锁边','玄冥衣_飘带缉线','玄冥衣_束腰边嵌','玄冥衣_云履纳底针脚','玄冥衣_云履缉边','玄冥衣_云履卷云绣','玄冥衣_水纹绣_')):
+                if source.get('运行时整理线段') or c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM'] and source.name.startswith(('神将盔_赤缨纤穗','神将盔_护翎脉纹_','神将甲_裙甲压线包边','守脉袍_袖口缉线.','神将袍_领口缉线','行脚物_布帽六瓣缝','行脚物_葫芦盘绳','山枣杖_握区止滑麻缠','火祭衣_裙边_','火祭衣_焰绣_','火祭衣_束腰鞍缝','火祭饰_带钩金错纹','火祭履_纳底针脚','火祭履_拼缝针脚','火祭衣_前斜帛_缉边','火祭衣_背斜帛_缉边','火祭饰_项珠绳','玄冥衣_袖口缉线','玄冥衣_领边金线','玄冥衣_云肩缉边','玄冥衣_袍片锁边','玄冥衣_飘带缉线','玄冥衣_束腰边嵌','玄冥衣_云履纳底针脚','玄冥衣_云履缉边','玄冥衣_云履卷云绣','玄冥衣_水纹绣_')):
                     # 极细端环不能塌缩；沿小转角合并以保留纤维和包边截面。
                     modifier.decimate_type='DISSOLVE'
                     modifier.angle_limit=.15 if level==1 else .3

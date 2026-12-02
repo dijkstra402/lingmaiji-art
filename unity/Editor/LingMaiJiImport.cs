@@ -66,6 +66,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/GOD_XM", "GOD_XM", "玄冥");
     }
 
+    [MenuItem("灵脉纪/导入句芒")]
+    public static void ImportJumang()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_JM", "GOD_JM", "句芒");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";
