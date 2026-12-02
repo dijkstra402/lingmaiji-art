@@ -20,6 +20,7 @@ from zhurong_costume import costume,materials,ornaments,reference
 from zhurong_face import refine_brows,refine_identity
 from zhurong_eyes import add_waterline,refine_eyes,refine_lid_volume,refine_orbits
 from zhurong_hair import refine_hair
+from zhurong_hands import refine_hand_detail
 from zhurong_skin import refine_skin_response
 
 
@@ -272,7 +273,8 @@ def main(sculpt=False):
     paint_skin(body)
     refine_eyes(c,rig)
     refine_lid_volume(body,rig,scene)
-    refine_skin_response(body,scene)
+    refine_skin_response(body,rig,scene)
+    refine_hand_detail(body,rig,scene)
     mats=materials()
     donor,project,skin,points,rows=reference(body,rig)
     add_waterline(c,rig,donor,project,skin)

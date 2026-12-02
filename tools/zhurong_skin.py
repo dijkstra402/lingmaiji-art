@@ -1,9 +1,10 @@
 """把额鼻、眼周、脸颊和唇部的粗糙度烘到同一张原始皮肤UV。"""
 import bpy
 import numpy as np
+from zhurong_hands import hand_roughness
 
 
-def refine_skin_response(body,scene):
+def refine_skin_response(body,rig,scene):
     mesh=body.data
     x,y,z=np.asarray([v.co[:] for v in mesh.vertices]).T
     front=np.clip((-.09-y)/.035,0,1)
@@ -13,8 +14,8 @@ def refine_skin_response(body,scene):
     eyes=np.exp(-((abs(x)-.033)/.025)**4-((z-1.700)/.018)**4)
     lips=np.exp(-(x/.030)**6-((z-1.620)/.010)**4)
     values=.65-front*(.11*forehead+.17*nose+.055*eyes+.24*lips)
-    attribute=mesh.attributes.new('祝融皮肤分区粗糙度','FLOAT','POINT')
-    attribute.data.foreach_set('value',values.astype(np.float32))
+    attribute=mesh.attributes.new('祝融皮肤分区粗糙度','FLOAT','CORNER')
+    attribute.data.foreach_set('value',hand_roughness(body,rig,values).astype(np.float32))
     material=mesh.materials[0]
     nodes=material.node_tree.nodes
     links=material.node_tree.links

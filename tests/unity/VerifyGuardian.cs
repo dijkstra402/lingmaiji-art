@@ -264,7 +264,8 @@ public static class VerifyGuardian
         var skinDifference = 0f;
         var surfaceDifference = 0f;
         var eyeDifference = 0f;
-        var viewCount = fire ? 30 : 13;
+        var handDifference = 0f;
+        var viewCount = fire ? 32 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -368,11 +369,36 @@ public static class VerifyGuardian
                 camera.transform.LookAt(ankle + (view == 27 ? new Vector3(0, -.035f, .10f) : new Vector3(0, .076f, .04f)));
                 camera.fieldOfView = 24;
             }
-            if (view >= 28)
+            if (view >= 28 && view <= 29)
             {
                 camera.transform.position = view == 28 ? new Vector3(0, 1.69f, .69f) : new Vector3(-.95f, 1.69f, .16f);
                 camera.transform.LookAt(new Vector3(0, 1.665f, view == 28 ? 0 : .06f));
                 camera.fieldOfView = 23;
+            }
+            if (view >= 30)
+            {
+                var joints = instance.GetComponentsInChildren<Transform>(true);
+                var wrist = joints.Single(t => t.name == "wrist.R").position;
+                var forward = (joints.Single(t => t.name == "finger3-1.R").position - wrist).normalized;
+                var across = (joints.Single(t => t.name == "finger2-1.R").position - joints.Single(t => t.name == "finger5-1.R").position).normalized;
+                var dorsal = Vector3.Cross(forward, across).normalized;
+                var handBones = new HashSet<int>(Enumerable.Range(0, levels[0].bones.Length).Where(i => levels[0].bones[i].name.EndsWith(".R", StringComparison.Ordinal) && (levels[0].bones[i].name.StartsWith("wrist.", StringComparison.Ordinal) || levels[0].bones[i].name.StartsWith("metacarpal", StringComparison.Ordinal) || levels[0].bones[i].name.StartsWith("finger", StringComparison.Ordinal))));
+                var weights = levels[0].sharedMesh.boneWeights;
+                var posed = new Mesh();
+                levels[0].BakeMesh(posed);
+                var bounds = new Bounds(wrist, Vector3.zero);
+                var vertices = posed.vertices;
+                for (var i = 0; i < vertices.Length; i++)
+                {
+                    var w = weights[i];
+                    var influence = (handBones.Contains(w.boneIndex0) ? w.weight0 : 0) + (handBones.Contains(w.boneIndex1) ? w.weight1 : 0) + (handBones.Contains(w.boneIndex2) ? w.weight2 : 0) + (handBones.Contains(w.boneIndex3) ? w.weight3 : 0);
+                    if (influence > .1f)
+                        bounds.Encapsulate(levels[0].transform.TransformPoint(vertices[i]));
+                }
+                camera.transform.position = bounds.center + (dorsal * (view == 30 ? -1 : 1) + forward * .12f + across * .12f).normalized * .56f;
+                camera.transform.LookAt(bounds.center);
+                camera.fieldOfView = 35;
+                UnityEngine.Object.DestroyImmediate(posed);
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
@@ -380,6 +406,20 @@ public static class VerifyGuardian
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
             var pixels = image.GetPixels();
+            if (view >= 30)
+            {
+                var strength = skin.GetFloat("_BumpScale");
+                skin.SetFloat("_BumpScale", 0);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                var difference = image.GetPixels().Select((c, i) => Mathf.Abs(c.r - pixels[i].r) + Mathf.Abs(c.g - pixels[i].g) + Mathf.Abs(c.b - pixels[i].b)).Average();
+                Assert.IsTrue(difference > .000001f, "掌指肤纹没有参与实际游戏着色");
+                handDifference = Mathf.Max(handDifference, difference);
+                skin.SetFloat("_BumpScale", strength);
+                image.SetPixels(pixels);
+                image.Apply();
+            }
             if (fire && view == 28)
             {
                 var surface = skin.GetTexture("_SpecGlossMap");
@@ -469,6 +509,7 @@ public static class VerifyGuardian
             "  \"肤质法线像素差异\": " + skinDifference.ToString(cultureInfo) + ",\n" +
             (fire ? "  \"虹膜法线像素差异\": " + eyeDifference.ToString(cultureInfo) + ",\n" : "") +
             (fire ? "  \"分区肤质像素差异\": " + surfaceDifference.ToString(cultureInfo) + ",\n" : "") +
+            (fire ? "  \"掌指法线像素差异\": " + handDifference.ToString(cultureInfo) + ",\n" : "") +
             "  \"静音\": true,\n" +
             "  \"检查结果\": \"通过\"\n}\n";
         File.WriteAllText(Path.Combine(output, title + "Unity检查.json"), report);

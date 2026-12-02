@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Vector
 from bpy_extras.object_utils import world_to_camera_view
 
@@ -18,8 +19,8 @@ from god_assets import GODS
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
-parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','grip','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天'],default='站立')
+parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','grip','hand-palm','hand-back','weapon','awakening'],default='front')
+parser.add_argument('--pose',choices=['站立','破阵','军魂','守关','关节检查','握拳','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
@@ -79,6 +80,10 @@ for obj in scene.objects:
         continue
     evaluated=obj.evaluated_get(graph)
     mesh=evaluated.to_mesh()
+    if args.view in ['hand-palm','hand-back']:
+        points.extend(obj.matrix_world@v.co for v in mesh.vertices if any(obj.vertex_groups[g.group].name.startswith(('wrist.','metacarpal','finger')) and obj.vertex_groups[g.group].name.endswith('.R') and g.weight>.1 for g in v.groups))
+        evaluated.to_mesh_clear()
+        continue
     points.extend(obj.matrix_world@v.co for v in mesh.vertices if args.view not in ['face','portrait','profile','armor'] or not any(obj.vertex_groups[g.group].name=='weapon_hand.R' and g.weight>.5 for g in v.groups))
     evaluated.to_mesh_clear()
 floor=min(p.z for p in points)
@@ -115,8 +120,14 @@ material=bpy.data.materials.new('神将预览背景')
 material.use_nodes=True
 material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.045,.05,.055,1)
 material.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.9
-box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
+if args.view not in ['hand-palm','hand-back']:
+    box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
 direction=Vector((-.65,2,-.2) if args.view=='bracer-back' else (.65,2,.5) if args.view in ['back','belt-back','footwear-back'] else (2,-.65,.2) if args.view=='profile' else (.18,-2,.14) if args.view in ['eyes','belt-clasp'] else (.65,-2,.5)).normalized()
+if args.view in ['hand-palm','hand-back']:
+    forward=(rig.pose.bones['finger3-1.R'].head-rig.pose.bones['wrist.R'].head).normalized()
+    across=(rig.pose.bones['finger2-1.R'].head-rig.pose.bones['finger5-1.R'].head).normalized()
+    dorsal=forward.cross(across).normalized()
+    direction=(rig.matrix_world.to_3x3()@(dorsal*(1 if args.view=='hand-back' else -1)+forward*.12+across*.12)).normalized()
 camera('神将自动取景相机',center+direction*size*2,center,65)
 corners=[Vector((x,y,z)) for x in [low.x,high.x] for y in [low.y,high.y] for z in [low.z,high.z]]
 frame=scene.camera.data.view_frame(scene=scene)
@@ -137,4 +148,10 @@ scene.render.resolution_percentage=80
 (ROOT/'preview').mkdir(exist_ok=True)
 scene.render.filepath=str(ROOT/'preview'/(f'{prefix}-{args.format}-{args.view}-{args.pose}-{args.frame}'+('-无肤质法线' if args.skin_normal=='off' else '')+'.jpg'))
 bpy.ops.render.render(write_still=True)
+if args.view in ['hand-palm','hand-back']:
+    rendered=bpy.data.images.load(scene.render.filepath,check_existing=False)
+    pixels=np.empty(len(rendered.pixels),dtype=np.float32)
+    rendered.pixels.foreach_get(pixels)
+    assert float(pixels.reshape(-1,4)[:,:3].std())>.03,'手部预览被遮挡或没有显示有效模型'
+    bpy.data.images.remove(rendered)
 print(title+args.view+'静音预览已生成。')

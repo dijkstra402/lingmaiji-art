@@ -1,0 +1,196 @@
+"""按真实掌面和指关节把浅褶烘入既有肤质图，不叠放指甲几何。"""
+import math
+
+import bpy
+import numpy as np
+
+
+def hand_frame(rig,side):
+    origin=rig.data.bones['wrist.'+side].head_local
+    forward=(rig.data.bones['finger3-1.'+side].head_local-origin).normalized()
+    across=rig.data.bones['finger2-1.'+side].head_local-rig.data.bones['finger5-1.'+side].head_local
+    across=(across-forward*across.dot(forward)).normalized()
+    return origin,across,forward,forward.cross(across)*(1 if side=='R' else -1)
+
+
+def hand_roughness(body,rig,values):
+    mesh=body.data
+    for side in ['L','R']:
+        dorsal=hand_frame(rig,side)[3]
+        for vertex in mesh.vertices:
+            if sum(g.weight for g in vertex.groups if body.vertex_groups[g.group].name.startswith(('wrist.','metacarpal','finger')) and body.vertex_groups[g.group].name.endswith('.'+side))>.4:
+                values[vertex.index]=.67-.09*max(0,vertex.normal.dot(dorsal))
+    result=values[np.asarray([loop.vertex_index for loop in mesh.loops])]
+    for polygon,nail in zip(mesh.polygons,mesh.attributes['指甲归属'].data):
+        if not nail.value:
+            continue
+        bone=rig.data.bones[f'finger{nail.value%10}-3.'+('R' if nail.value>10 else 'L')]
+        tangent=(bone.tail_local-bone.head_local).normalized()
+        for i in polygon.loop_indices:
+            t=(mesh.vertices[mesh.loops[i].vertex_index].co-bone.head_local).dot(tangent)/bone.length
+            result[i]=.29+.14*math.exp(-((t-.39)/.075)**2)+.035*max(0,(t-.80)/.12)
+    return result
+
+
+def refine_hand_detail(body,rig,scene):
+    mesh=body.data
+    material=mesh.materials[0]
+    nodes,links=material.node_tree.nodes,material.node_tree.links
+    shader=nodes.get('Principled BSDF')
+    original=shader.inputs['Normal'].links[0].from_node
+    source=original.inputs['Color'].links[0].from_node
+    old_image=source.image
+    temporary=[]
+    images=[]
+    position=mesh.attributes.new('祝融手部静止坐标','FLOAT_VECTOR','POINT')
+    position.data.foreach_set('vector',[axis for v in mesh.vertices for axis in v.co])
+    attribute=nodes.new('ShaderNodeAttribute')
+    attribute.attribute_name=position.name
+    region=mesh.attributes.new('祝融手部肤纹范围','FLOAT','POINT')
+    region.data.foreach_set('value',[min(1,sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.startswith(('wrist.','metacarpal','finger')))) for v in mesh.vertices])
+    mask=nodes.new('ShaderNodeAttribute')
+    mask.attribute_name=region.name
+    temporary.extend([attribute,mask])
+    previous=None
+    for side in ['L','R']:
+        origin,across,forward,dorsal=hand_frame(rig,side)
+        tips=[rig.data.bones[f'finger{f}-3.'+side].tail_local-origin for f in range(1,6)]
+        lower=np.array([min(p.dot(across) for p in tips)-.025,-.018])
+        span=np.array([max(p.dot(across) for p in tips)+.025-lower[0],max(p.dot(forward) for p in tips)+.035])
+        v,u=np.mgrid[:1024,:512]
+        u=lower[0]+(u+.5)/512*span[0]
+        v=lower[1]+(v+.5)/1024*span[1]
+        palm=np.zeros_like(u,dtype=np.float32)
+        back=np.zeros_like(palm)
+        for finger in range(2,6):
+            for joint in [2,3]:
+                bone=rig.data.bones[f'finger{finger}-{joint}.'+side]
+                delta=bone.head_local-origin
+                tangent=(bone.tail_local-bone.head_local).normalized()
+                direction=np.array([tangent.dot(across),tangent.dot(forward)])
+                direction/=np.linalg.norm(direction)
+                du,dv=u-delta.dot(across),v-delta.dot(forward)
+                along=du*direction[0]+dv*direction[1]
+                lateral=du*direction[1]-dv*direction[0]
+                width=.007 if finger==5 else .009
+                bend=along-.00065*(lateral/width)**2
+                fade=np.exp(-(lateral/width)**6)
+                palm-=(.13 if joint==2 else .09)*np.exp(-(bend/.00065)**2)*fade
+                palm-=.035*np.exp(-((bend+.00165)/.00045)**2)*fade
+                back+=.055*np.exp(-(along/.005)**2-(lateral/(width*.8))**2)
+                back-=.055*np.exp(-(bend/.00060)**2)*fade
+                back-=.020*np.exp(-((bend-.0018)/.00050)**2)*fade
+        # 三条掌褶按掌骨长度定位，末端渐浅，避免画成等距横线。
+        length=(rig.data.bones['finger3-1.'+side].head_local-origin).length
+        for points,depth in [([(.033,.060),(.010,.050),(-.018,.055),(-.044,.067)],.15),
+                             ([(.031,.079),(.012,.074),(-.020,.076),(-.044,.083)],.12),
+                             ([(.023,.012),(.009,.027),(.012,.041),(.033,.058)],.14)]:
+            controls=np.asarray(points)*length/.080
+            distance=np.full_like(palm,1)
+            phase=np.zeros_like(palm)
+            samples=[sum(controls[k]*math.comb(3,k)*(1-t)**(3-k)*t**k for k in range(4)) for t in np.linspace(0,1,65)]
+            for j,(a,b) in enumerate(zip(samples,samples[1:])):
+                d=b-a
+                t=np.clip(((u-a[0])*d[0]+(v-a[1])*d[1])/np.dot(d,d),0,1)
+                gap=(u-a[0]-t*d[0])**2+(v-a[1]-t*d[1])**2
+                closer=gap<distance
+                phase[closer]=(j+t[closer])/64
+                distance=np.minimum(distance,gap)
+            palm-=depth*np.exp(-distance/.00075**2)*np.maximum(0,np.sin(np.pi*phase))**.8
+        axes=[]
+        for axis,start,size in zip([across,forward],lower,span):
+            dot=nodes.new('ShaderNodeVectorMath')
+            dot.operation='DOT_PRODUCT'
+            dot.inputs[1].default_value=axis
+            links.new(attribute.outputs['Vector'],dot.inputs[0])
+            scale=nodes.new('ShaderNodeMath')
+            scale.operation='MULTIPLY_ADD'
+            scale.inputs[1].default_value=1/size
+            scale.inputs[2].default_value=(-origin.dot(axis)-start)/size
+            links.new(dot.outputs['Value'],scale.inputs[0])
+            temporary.extend([dot,scale])
+            axes.append(scale)
+        uv=nodes.new('ShaderNodeCombineXYZ')
+        for axis,field in zip(['X','Y'],axes):
+            links.new(field.outputs[0],uv.inputs[axis])
+        geometry=nodes.new('ShaderNodeNewGeometry')
+        temporary.extend([uv,geometry])
+        for label,field,normal in [('掌褶',palm,-dorsal),('指节',back,dorsal)]:
+            assert np.isfinite(field).all(),'掌指高度图包含无效值：'+side+label
+            image=bpy.data.images.new('临时'+side+label,512,1024,float_buffer=True)
+            image.colorspace_settings.name='Non-Color'
+            rgba=np.ones((1024,512,4),dtype=np.float32)
+            rgba[:,:,:3]=.5+field[:,:,None]
+            image.pixels.foreach_set(rgba.ravel())
+            image.update()
+            images.append(image)
+            texture=nodes.new('ShaderNodeTexImage')
+            texture.image=image
+            texture.extension='CLIP'
+            links.new(uv.outputs[0],texture.inputs['Vector'])
+            dot=nodes.new('ShaderNodeVectorMath')
+            dot.operation='DOT_PRODUCT'
+            dot.inputs[1].default_value=normal
+            links.new(geometry.outputs['True Normal'],dot.inputs[0])
+            fade=nodes.new('ShaderNodeMapRange')
+            fade.interpolation_type='SMOOTHERSTEP'
+            for name,value in [('From Min',.20),('From Max',.75),('To Min',0),('To Max',1)]:
+                fade.inputs[name].default_value=value
+            links.new(dot.outputs['Value'],fade.inputs['Value'])
+            strength=nodes.new('ShaderNodeMath')
+            strength.operation='MULTIPLY'
+            links.new(mask.outputs['Fac'],strength.inputs[0])
+            links.new(fade.outputs['Result'],strength.inputs[1])
+            coverage=nodes.new('ShaderNodeMath')
+            coverage.operation='MULTIPLY'
+            links.new(strength.outputs[0],coverage.inputs[0])
+            links.new(texture.outputs['Alpha'],coverage.inputs[1])
+            bump=nodes.new('ShaderNodeBump')
+            bump.inputs['Distance'].default_value=.001
+            links.new(texture.outputs['Color'],bump.inputs['Height'])
+            links.new(coverage.outputs[0],bump.inputs['Strength'])
+            links.new(previous.outputs['Normal'] if previous else geometry.outputs['Normal'],bump.inputs['Normal'])
+            previous=bump
+            temporary.extend([texture,dot,fade,strength,coverage,bump])
+    links.new(previous.outputs['Normal'],shader.inputs['Normal'])
+    target=bpy.data.images.new('祝融_掌指与面部切线法线',2048,2048,alpha=False)
+    target.colorspace_settings.name='Non-Color'
+    texture=nodes.new('ShaderNodeTexImage')
+    texture.image=target
+    nodes.active=texture
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active=body
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=16
+    scene.render.bake.margin=8
+    scene.render.bake.normal_space='TANGENT'
+    bpy.ops.object.bake(type='NORMAL')
+    base=np.empty((2048,2048,4),dtype=np.float32)
+    detail=np.empty_like(base)
+    old_image.pixels.foreach_get(base.ravel())
+    target.pixels.foreach_get(detail.ravel())
+    # 沿用岁纹烘焙的重定向法线合成；无掌纹的像素保留原图，避免扰动脸部。
+    for start in range(0,2048,64):
+        n=base[start:start+64,:,:3]*2-1
+        d=detail[start:start+64,:,:3]*2-1
+        changed=(np.linalg.norm(d[:,:,:2],axis=2)>.006)&(d[:,:,2]>.5)
+        n[:,:,2]+=1
+        d[:,:,:2]*=-1
+        combined=n*(np.sum(n*d,axis=2)/n[:,:,2])[:,:,None]-d
+        combined/=np.linalg.norm(combined,axis=2,keepdims=True)
+        detail[start:start+64,:,:3]=np.where(changed[:,:,None],combined*.5+.5,base[start:start+64,:,:3])
+    target.pixels.foreach_set(detail.ravel())
+    target.update()
+    target.pack()
+    links.new(original.outputs['Normal'],shader.inputs['Normal'])
+    source.image=target
+    for node in [*temporary,texture]:
+        nodes.remove(node)
+    for image in images:
+        bpy.data.images.remove(image)
+    if old_image.users==0:
+        bpy.data.images.remove(old_image)
+    mesh.attributes.remove(mesh.attributes['祝融手部静止坐标'])
+    mesh.attributes.remove(mesh.attributes['祝融手部肤纹范围'])
+    body['手部肤质']='沿实际指骨的指节浅褶、三条渐细掌纹与连续甲床反射，共用既有二千法线和一千粗糙度'
