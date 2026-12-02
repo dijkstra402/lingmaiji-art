@@ -377,7 +377,7 @@ public static class VerifyGuardian
         var cutoutDifference = 0f;
         var normalPixels = Array.Empty<Color>();
         var awakeningPixels = 0;
-        var viewCount = fire ? 35 : metal ? 21 : 13;
+        var viewCount = fire ? 35 : metal ? 23 : 13;
         var skin = AssetDatabase.LoadAssetAtPath<Material>(folder + "/材质/" + (earth ? "行脚_皮肤" : fire ? "祝融_皮肤" : water ? "玄冥_皮肤" : wood ? "句芒_皮肤" : metal ? "蓐收_皮肤" : "镇脉_皮肤") + ".mat");
         Assert.IsTrue(skin.IsKeywordEnabled("_NORMALMAP") && skin.GetTexture("_BumpMap") != null, "神将肤质法线没有进入实际材质");
         for (var view = 0; view < viewCount; view++)
@@ -557,6 +557,25 @@ public static class VerifyGuardian
                 camera.transform.LookAt(new Vector3(0, 1.78f, 0));
                 camera.fieldOfView = 30;
                 light.transform.rotation = Quaternion.LookRotation(new Vector3(.8f, -.3f, -.5f));
+            }
+            if (metal && view >= 21)
+            {
+                if (view == 22)
+                {
+                    var joint = clips.Single(c => c.name.Contains("关节检查"));
+                    joint.SampleAnimation(instance, joint.length * .5f);
+                }
+                var joints = instance.GetComponentsInChildren<Transform>(true);
+                var shoulder = joints.Single(t => t.name == "upperarm01.R").position;
+                var elbow = joints.Single(t => t.name == "lowerarm01.R").position;
+                var spine = joints.Single(t => t.name == "spine02").position;
+                var center = Vector3.Lerp(shoulder, elbow, .30f);
+                var side = (shoulder - spine).normalized;
+                var direction = (side * .5f + Vector3.forward * (view == 21 ? .85f : -.85f) + Vector3.up * .15f).normalized;
+                camera.transform.position = center + direction * .70f;
+                camera.transform.LookAt(center);
+                camera.fieldOfView = 27;
+                light.transform.rotation = Quaternion.LookRotation(-direction + Vector3.down * .3f);
             }
             // 觉醒首次启用先完成一次完整角色离线渲染，截图不读取尚未更新的首帧。
             if ((water || wood || metal) && view == 6)

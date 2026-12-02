@@ -94,7 +94,7 @@ def closed(obj):
     return {'名称':obj.name,'闭合部件':len(euler),'Euler':sorted(euler),'三角面':len(faces),'部件内部自交':crossings}
 
 
-parts=[o for o in meshes if o.name.startswith(('蓐收冠_','蓐收饰_','蓐收腰_','蓐收甲_鞶带','守衡盾_'))]+awake
+parts=[o for o in meshes if o.name.startswith(('蓐收冠_','蓐收饰_','蓐收腰_','蓐收甲_鞶带','蓐收甲_叠片肩甲_','蓐收甲_肩缘铆钉_','守衡盾_'))]+awake
 records=[closed(o) for o in parts]
 by_name={row['名称']:row for row in records}
 assert by_name['蓐收觉醒_二百三十二枚闭合链环']['Euler']==[0]*232,'实际链环没有闭合或环数不符'

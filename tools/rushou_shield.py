@@ -57,7 +57,7 @@ def make_shield(c,rig,mats):
     across=(-front).cross(up).normalized()
     matrix=Matrix((across,-front,up)).transposed().to_4x4()
     center_arm=wrist.lerp(elbow,.50)
-    matrix.translation=center_arm+front*.09
+    matrix.translation=center_arm+front*.094
     strap_u=axis.cross(Vector((0,0,1))).normalized()
     strap_v=axis.cross(strap_u).normalized()
     inverse=matrix.inverted()

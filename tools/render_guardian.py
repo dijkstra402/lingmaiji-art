@@ -19,7 +19,7 @@ from god_assets import GODS
 parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
-parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','grip','hand-palm','hand-back','weapon','awakening'],default='front')
+parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','shoulder','grip','hand-palm','hand-back','weapon','awakening'],default='front')
 parser.add_argument('--pose',choices=['站立','行走','奔跑','受击','倒地','破阵','军魂','守关','关节检查','握拳','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天','冰封','寒潮','冰狱','万木生','藤甲','枝缠','金身','反锋','天秤'],default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
@@ -80,6 +80,12 @@ for obj in scene.objects:
         continue
     evaluated=obj.evaluated_get(graph)
     mesh=evaluated.to_mesh()
+    if args.view=='shoulder':
+        mesh.calc_loop_triangles()
+        ids={i for t in mesh.loop_triangles if mesh.materials[t.material_index].name.split('.')[0]=='蓐收_锻金甲' for i in t.vertices}
+        points.extend(obj.matrix_world@mesh.vertices[i].co for i in ids if any(obj.vertex_groups[g.group].name=='upperarm01.R' and g.weight>.999 for g in mesh.vertices[i].groups))
+        evaluated.to_mesh_clear()
+        continue
     if args.view in ['hand-palm','hand-back']:
         points.extend(obj.matrix_world@v.co for v in mesh.vertices if any(obj.vertex_groups[g.group].name.startswith(('wrist.','metacarpal','finger')) and obj.vertex_groups[g.group].name.endswith('.R') and g.weight>.1 for g in v.groups))
         evaluated.to_mesh_clear()
@@ -120,9 +126,11 @@ material=bpy.data.materials.new('神将预览背景')
 material.use_nodes=True
 material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.045,.05,.055,1)
 material.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.9
-if args.view not in ['hand-palm','hand-back']:
+if args.view not in ['hand-palm','hand-back','shoulder']:
     box('神将预览地面',(center.x,center.y,floor-.021),(max(8,size*6),max(8,size*6),.04),material,scene.collection,.005)
 direction=Vector((-.65,2,-.2) if args.view=='bracer-back' else (.65,2,.5) if args.view in ['back','belt-back','footwear-back'] else (2,-.65,.2) if args.view=='profile' else (.18,-2,.14) if args.view in ['eyes','belt-clasp'] else (.65,-2,.5)).normalized()
+if args.view=='shoulder':
+    direction=Vector((-.95,-1.35,.35)).normalized()
 if args.view in ['hand-palm','hand-back']:
     forward=(rig.pose.bones['finger3-1.R'].head-rig.pose.bones['wrist.R'].head).normalized()
     across=(rig.pose.bones['finger2-1.R'].head-rig.pose.bones['finger5-1.R'].head).normalized()

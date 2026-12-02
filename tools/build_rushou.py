@@ -17,6 +17,7 @@ from rushou_armor import crown_and_badge,materials
 from rushou_balance import make_balance
 from rushou_belt import tailor_waist
 from rushou_shield import make_shield
+from rushou_shoulders import tailor_shoulders
 from zhurong_costume import reference
 from zhurong_face import refine_brows
 from zhurong_hair import refine_hair
@@ -189,6 +190,7 @@ def main():
     bpy.data.objects.remove(donor,do_unlink=True)
     bpy.data.meshes.remove(data)
     mats=materials(c)
+    tailor_shoulders(c,rig,mats)
     tailor_waist(c,rig,mats)
     crown_and_badge(c,rig,mats)
     weapon,_=make_shield(c,rig,mats)
@@ -222,6 +224,7 @@ def main():
              '腰带构造':'三组贯穿叠层调节孔、方衡扣针、双道鞍缝、二十片吊甲革袢及四十枚双端铆接',
              '兽面构造':'连续铸坯、眉鼻口凹凸、鼻孔口缝镶刻、圆钝鎏边回纹与渐收獠牙；胸盾共用',
              '眉发构造':'1024×512银灰眉图、288根渐细眉丝、64束梳发、八束耳侧鬓发、320根发际细丝与分层银发色',
+             '肩甲构造':'分层实厚锻板、三十条叠层贯穿铆孔轴、三十枚锻制铆扣、十八道贴合回云鎏饰；同侧上臂承托',
              '神技动作':['金身','反锋','天秤'],'觉醒':'玄衡金身（美术命名），共享身体与三关节悬衡',
              '武器':weapon.name,'骨骼数':len(rig.data.bones),'基础网格数':sum(o.type=='MESH' for o in c.objects),
              '闭合链环数':232,'状态':'待近景与动作美术验收'}
