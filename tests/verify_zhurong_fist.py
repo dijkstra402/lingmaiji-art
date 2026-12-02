@@ -163,7 +163,7 @@ def validate(actual,peak=False):
     assert all(v['非邻面交面数']==0 for v in actual.values()),'完整手面自交：'+str(actual)
     if not peak:
         return
-    assert all(v['指腹间隙中位数毫米'][f]<6 for v in actual.values() for f in range(2,6)),'四指没有收拢到实际掌面：'+str(actual)
+    assert all(v['指腹间隙中位数毫米'][f]<4 for v in actual.values() for f in range(2,6)),'四指没有收拢到实际掌面：'+str(actual)
     assert all(v['指腹间隙中位数毫米'][1]<6 for v in actual.values()),'拇指没有覆盖实际食指表面：'+str(actual)
     assert all(p['最近毫米']<2 and p['百分之五毫米']<6 for v in actual.values() for p in v['相邻指身间隙'].values()),'相邻手指仍呈分散爪形：'+str(actual)
     assert all(v['拇指近节间隙毫米']<2 for v in actual.values()),'拇指只有指尖靠近、近节仍悬空：'+str(actual)
@@ -192,6 +192,8 @@ for level,obj in enumerate(levels):
         validate(actual,step==24)
         if step==24:
             peak=actual
+            cup={b.name:round(float(np.degrees(b.matrix_basis.to_quaternion().angle)),5) for b in rig.pose.bones if b.name.startswith(('metacarpal3.','metacarpal4.'))}
+            assert all(4<angle<9 for angle in cup.values()),'尺侧掌骨没有参与真实收握'
             if args.format=='source' and level==0:
                 report['末节关节相对腕骨位移米']={name:round(((rig.pose.bones['wrist.'+name[-1]].matrix.inverted()@rig.pose.bones[name].head)-point).length,9) for name,point in start_tips.items()}
             tails={side:np.asarray([rig.matrix_world@rig.pose.bones[f'finger{f}-{j}.'+side].tail for f in range(1,6) for j in range(1,4)]) for side in ['L','R']}
@@ -221,7 +223,7 @@ for level,obj in enumerate(levels):
     scene.frame_set(1)
     bpy.context.view_layer.update()
     assert max(b.matrix_basis.to_quaternion().angle for b in rig.pose.bones if b.name.startswith(('finger','metacarpal')))<.00001,'切回站立仍残留握拳姿态'
-    report['完整握拳'].append({'层级':level,'模式':('源保体积' if level==0 else '游戏四影响') if args.format=='source' else '实际游戏网格','半帧采样数':49,'峰值':peak,'左右指骨最大镜像差毫米':round(mirrored*1000,6),'末帧与切换复位':'通过'})
+    report['完整握拳'].append({'层级':level,'模式':('源保体积' if level==0 else '游戏四影响') if args.format=='source' else '实际游戏网格','半帧采样数':49,'峰值':peak,'尺侧掌骨转角度':cup,'左右指骨最大镜像差毫米':round(mirrored*1000,6),'末帧与切换复位':'通过'})
     print('完整握拳通过：',report['完整握拳'][-1],flush=True)
 report['结果']='通过'
 (ROOT/'docs'/('祝融握拳'+{'source':'源','glb':'GLB','fbx':'FBX'}[args.format]+'检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')

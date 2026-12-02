@@ -237,6 +237,7 @@ python3 tools/preview_unity.py --asset earthgod
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_identity.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_skin.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hand_fit.py
+../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_hand_shape.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tests/verify_zhurong_fist.py
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format glb
 ../.tools/Blender.app/Contents/MacOS/Blender --background -noaudio --factory-startup --python-exit-code 1 --python tools/export_guardian.py -- --asset zhurong --format fbx
@@ -265,7 +266,9 @@ Unity合睑法线与切线在导入阶段按实际闭眼姿态离线标定，再
 
 祝融指骨关节按实际皮肤截面重新定位，逐指整理原骨链与近端承托的权重。`tests/verify_zhurong_hand_fit.py` 检查制作前后的控制点、UV、面部修形、非手部骨架及权重边界，并检查真实关节中心、四指深屈曲和复位；也支持 `-- --format glb` 或 `-- --format fbx` 回读三级游戏模型。
 
-完整握拳在原三十处指关节上烘焙四指收拢、拇指覆盖及逆序松开，双手按真实静止骨架镜像。`tests/verify_zhurong_fist.py` 对源双蒙皮及实际游戏三级模型逐半帧检查完整双手自交、指腹潜入、贴掌与相邻指身间隙、拇指近节贴合、首尾和切换复位；也支持 `-- --format glb` 或 `-- --format fbx`。先运行源检查生成十处末节关节相对腕骨的位移参照，再导出、运行游戏回读和Unity静音预览。Unity另核对源姿态与实际动作，提供握合手背、掌侧和中途三处近景。握拳检查不能替代角色整体比例、筋腱与场景效果的最终美术验收。
+手背在关节拟合后沿真实掌指骨补足低幅指节与渐隐肌腱，直接修改原连续控制笼形，不叠加独立零件；甲床、非手部、UV、权重、骨架及面部相对差量保留。`tests/verify_zhurong_hand_shape.py` 检查两侧三十二处真实表面、实际回退细节后的拒绝与恢复，以及源文件和三级游戏回读；同样支持 `-- --format glb` 或 `-- --format fbx`。手工调整掌背后需重新烘焙原有皮肤图并完整导出。
+
+完整收握在原三十处指关节及尺侧掌骨上烘焙四指收拢、拇指覆盖及逆序松开，双手按真实静止骨架镜像，全部掌骨首尾及切回站立复位。`tests/verify_zhurong_fist.py` 对源双蒙皮及实际游戏三级模型逐半帧检查完整双手自交、指腹潜入、贴掌与相邻指身间隙、拇指近节贴合、掌骨参与、首尾和切换复位；也支持 `-- --format glb` 或 `-- --format fbx`。先运行源检查生成十处末节关节相对腕骨的位移参照，再导出、运行游戏回读和Unity静音预览。Unity另核对源姿态与实际动作，提供握合手背、掌侧和中途三处近景。更紧的攥握体积及角色整体比例、场景效果仍需最终美术验收。
 
 ## 仙府青瓷盖碗
 

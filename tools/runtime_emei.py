@@ -7,6 +7,8 @@ import bmesh
 import bpy
 import numpy as np
 
+from zhurong_hands import hand_frame
+
 
 BLINK_KEY='合睑贴合'
 BLINK_ATTRIBUTE='合睑细分偏移'
@@ -154,6 +156,21 @@ def prepare_runtime(c,rig):
                     finger_groups={g.index for g in obj.vertex_groups if g.name.startswith('finger')}
                     hand_groups={g.index for g in obj.vertex_groups if g.name.startswith(('wrist.','metacarpal','finger'))}
                     protected_vertices.update(v for v in editable.verts if sum(w for i,w in v[deform].items() if i in finger_groups)>.05 and sum(w>.02 for i,w in v[deform].items() if i in hand_groups)>1)
+                    # 刚性指腹与掌面也承担贴合；仅保留关节圈仍会让远景接触间隙增大。
+                    editable.normal_update()
+                    for side in ['L','R']:
+                        origin,_,forward,dorsal=hand_frame(rig,side)
+                        length=(rig.data.bones['finger3-1.'+side].head_local-origin).length
+                        palm_groups={g.index for g in obj.vertex_groups if g.name.startswith(('wrist.','metacarpal')) and g.name.endswith('.'+side)}
+                        side_groups={g.index for g in obj.vertex_groups if g.name.startswith(('wrist.','metacarpal','finger')) and g.name.endswith('.'+side)}
+                        hand_vertices=[v for v in editable.verts if sum(w for i,w in v[deform].items() if i in side_groups)>.1]
+                        protected_vertices.update(v for v in hand_vertices if .005<(v.co-origin).dot(forward)<length*1.05 and sum(w for i,w in v[deform].items() if i in palm_groups)>.5 and v.normal.dot(-dorsal)>.4)
+                        for finger in range(1,6):
+                            bone=rig.data.bones[f'finger{finger}-3.'+side]
+                            tangent=(bone.tail_local-bone.head_local).normalized()
+                            normal=(dorsal-tangent*dorsal.dot(tangent)).normalized()
+                            family={g.index for g in obj.vertex_groups if g.name.startswith(f'finger{finger}-') and g.name.endswith('.'+side)}
+                            protected_vertices.update(v for v in hand_vertices if sum(w for i,w in v[deform].items() if i in family)>.6 and .5<(v.co-bone.head_local).dot(tangent)/bone.length<1.25 and v.normal.dot(-normal)>.25)
                 for face in editable.faces:
                     if all(v not in protected_vertices for v in face.verts):
                         face.select_set(True)

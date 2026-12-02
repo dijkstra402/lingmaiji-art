@@ -115,23 +115,74 @@ def refine_hand_weights(body,rig):
     bpy.context.view_layer.update()
 
 
+def refine_hand_shape(body,rig):
+    """沿实际掌指骨塑造连续手背，保留指腹、甲床与全部面部差量。"""
+    mesh=body.data
+    points=np.asarray([v.co[:] for v in mesh.vertices])
+    normals=np.asarray([v.normal[:] for v in mesh.vertices])
+    shift=np.zeros_like(points)
+    for side in ['L','R']:
+        origin,_,_,dorsal=hand_frame(rig,side)
+        region=np.asarray([sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.startswith(('wrist.','metacarpal','finger')) and body.vertex_groups[g.group].name.endswith('.'+side)) for v in mesh.vertices])
+        facing=np.clip((np.einsum('ij,j->i',normals,np.asarray(dorsal))-.3)/.5,0,1)
+        facing=facing*facing*(3-2*facing)*(region>.5)
+        for finger in range(2,6):
+            head=rig.data.bones[f'finger{finger}-1.'+side].head_local
+            start=origin+(head-origin)*.18
+            direction=(head-start).normalized()
+            length=(head-start).length
+            delta=points-np.asarray(start)
+            along=np.einsum('ij,j->i',delta,np.asarray(direction))/length
+            lateral=np.einsum('ij,j->i',delta,np.asarray(direction.cross(dorsal).normalized()))
+            # 肌腱在掌背内渐起渐收，避免在腕口与指根形成细管或截断的硬脊。
+            t=np.clip((along-.05)/.90,0,1)
+            height=.00055*np.sin(t*math.pi)**2*np.exp(-(lateral/.0035)**2)
+            shift+=height[:,None]*np.asarray(dorsal)*facing[:,None]
+            family=np.asarray([sum(g.weight for g in v.groups if body.vertex_groups[g.group].name.startswith(f'finger{finger}-') and body.vertex_groups[g.group].name.endswith('.'+side)) for v in mesh.vertices])
+            for joint,amplitude,width in [(1,.00125 if finger<4 else .00105,.006),(2,.00055,.0038),(3,.00030,.0028)]:
+                bone=rig.data.bones[f'finger{finger}-{joint}.'+side]
+                tangent=(bone.tail_local-bone.head_local).normalized()
+                normal=(dorsal-tangent*dorsal.dot(tangent)).normalized()
+                delta=points-np.asarray(bone.head_local)
+                along=np.einsum('ij,j->i',delta,np.asarray(tangent))
+                lateral=np.einsum('ij,j->i',delta,np.asarray(tangent.cross(normal).normalized()))
+                support=(region>.5) if joint==1 else (family>.5)
+                height=amplitude*np.exp(-(along/width)**2-(lateral/.0055)**2)*facing*support
+                shift+=height[:,None]*np.asarray(normal)
+    nails={i for polygon,tag in zip(mesh.polygons,mesh.attributes['指甲归属'].data) if tag.value for i in polygon.vertices}
+    shift[list(nails)]=0
+    # 全部相对笼形共享静止差量，眨眼和表情的原有相对坐标保持不变。
+    for key in mesh.shape_keys.key_blocks:
+        values=np.asarray([v.co[:] for v in key.data])
+        key.data.foreach_set('co',(values+shift).astype(np.float32).ravel())
+    mesh.vertices.foreach_set('co',(points+shift).astype(np.float32).ravel())
+    mesh.update()
+    body['手背连续塑形']='沿掌骨渐隐的肌腱、四指掌指与指间关节低幅体积，指腹及甲床不参与'
+    body['手背塑形最大位移米']=float(np.max(np.linalg.norm(shift,axis=1)))
+    bpy.context.view_layer.update()
+
+
 def bake_fist(rig,action,scene):
     """把实际双蒙皮标定的拳形烘成原骨架动作，不保留制作控制器。"""
     peaks={
-        'finger1-1.R':(0.8119066358,-0.2880229354,-0.4500471354,-0.2351766676),
+        'finger1-1.R':(0.8068534732,-0.2978020608,-0.4472462535,-0.2455042899),
         'finger1-2.R':(0.9876883626,0,0,-0.1564344168),
-        'finger1-3.R':(0.9612616897,0,0,-0.2756373286),
-        'finger2-1.R':(0.817437768,0.1193847954,0.05383582041,-0.5609318614),
-        'finger2-2.R':(0.7933533192,0,0,-0.6087614298),
+        'finger1-3.R':(0.9702957273,0,0,-0.2419219464),
+        'metacarpal1.R':(1,0,0,0),
+        'finger2-1.R':(0.8411272764,0.1216194481,0.04857709259,-0.5247418284),
+        'finger2-2.R':(0.7660444379,0,0,-0.6427875757),
         'finger2-3.R':(0.8870108128,0,0,-0.4617486298),
-        'finger3-1.R':(0.7894578576,-0.02239827998,-0.03224951774,-0.6125476956),
-        'finger3-2.R':(0.737277329,0,0,-0.6755901575),
-        'finger3-3.R':(0.8870108128,0,0,-0.4617486298),
+        'metacarpal2.R':(1,0,0,0),
+        'finger3-1.R':(0.789457798,-0.02239827998,-0.03224951401,-0.6125476956),
+        'finger3-2.R':(0.7372773886,0,0,-0.6755901575),
+        'finger3-3.R':(0.8660253882,0,0,-0.5),
+        'metacarpal3.R':(0.9990482926,-0.007035791874,-0.0006450116634,-0.04304336384),
         'finger4-1.R':(0.8628213406,-0.08514349163,-0.07563452423,-0.4925132394),
         'finger4-2.R':(0.7660444379,0,0,-0.6427875757),
         'finger4-3.R':(0.8191520572,0,0,-0.5735764503),
-        'finger5-1.R':(0.803812623,-0.1574415267,-0.1577566564,-0.5515525937),
-        'finger5-2.R':(0.8191520572,0,0,-0.5735764503),
+        'metacarpal4.R':(0.9981347919,0.001782692969,-0.02241453528,-0.05675682425),
+        'finger5-1.R':(0.827105999,-0.1641729325,-0.1507390141,-0.5159658194),
+        'finger5-2.R':(0.7660444975,0,0,-0.6427876353),
         'finger5-3.R':(0.9063077569,0,0,-0.4226182997),
     }
     peaks={name:Quaternion(values) for name,values in peaks.items()}
@@ -157,10 +208,6 @@ def bake_fist(rig,action,scene):
             reference=left.bone.matrix_local.to_quaternion()
             left.rotation_quaternion=reference.inverted()@Quaternion((axis.x,-axis.y,-axis.z),angle)@reference
             left.keyframe_insert('rotation_quaternion',frame=frame,group=left.name)
-        for bone in rig.pose.bones:
-            if bone.name.startswith('metacarpal'):
-                bone.rotation_quaternion=(1,0,0,0)
-                bone.keyframe_insert('rotation_quaternion',frame=frame,group=bone.name)
     for layer in action.layers:
         for strip in layer.strips:
             for curve in strip.channelbag(action.slots[0]).fcurves:
