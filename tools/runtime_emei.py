@@ -12,47 +12,57 @@ from zhurong_hands import hand_frame
 
 BLINK_KEY='合睑贴合'
 BLINK_ATTRIBUTE='合睑细分偏移'
+MOTION_ATTRIBUTE='动作形态偏移_'
 
 
 def apply_surface_modifiers(obj):
     """先分别求值中立和矫正笼形，再以细分后差量穿过游戏减面。"""
     keys=obj.data.shape_keys
+    shapes=[]
     if keys:
         keys.animation_data_clear()
-        keys.key_blocks[BLINK_KEY].value=1
-        bpy.context.view_layer.update()
-        posed=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices
-        target=np.empty((len(posed),3),dtype=np.float32)
-        posed.foreach_get('co',target.ravel())
-        keys.key_blocks[BLINK_KEY].value=0
+        for key in keys.key_blocks[1:]:
+            key.value=0
+        for key in keys.key_blocks[1:]:
+            key.value=1
+            bpy.context.view_layer.update()
+            posed=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices
+            target=np.empty((len(posed),3),dtype=np.float32)
+            posed.foreach_get('co',target.ravel())
+            shapes.append((key.name,target))
+            key.value=0
         obj.shape_key_clear()
     for modifier in list(obj.modifiers):
         bpy.ops.object.modifier_apply(modifier=modifier.name)
-    if keys is not None:
+    if shapes:
         basis=np.empty((len(obj.data.vertices),3),dtype=np.float32)
         obj.data.vertices.foreach_get('co',basis.ravel())
-        delta=obj.data.attributes.new(BLINK_ATTRIBUTE,'FLOAT_VECTOR','POINT')
-        delta.data.foreach_set('vector',(target-basis).ravel())
+        for name,target in shapes:
+            delta=obj.data.attributes.new(BLINK_ATTRIBUTE if name==BLINK_KEY else MOTION_ATTRIBUTE+name,'FLOAT_VECTOR','POINT')
+            delta.data.foreach_set('vector',(target-basis).ravel())
 
 
 def restore_blink(obj,rig):
-    attr=obj.data.attributes.get(BLINK_ATTRIBUTE)
-    if attr is None:
+    attributes=sorted([attr.name for attr in obj.data.attributes if attr.name==BLINK_ATTRIBUTE or attr.name.startswith(MOTION_ATTRIBUTE)],key=lambda name:(name!=BLINK_ATTRIBUTE,name))
+    if not attributes:
         return
     points=np.empty((len(obj.data.vertices),3),dtype=np.float32)
     delta=np.empty_like(points)
-    attr.data.foreach_get('vector',delta.ravel())
-    obj.data.attributes.remove(attr)
     obj.data.vertices.foreach_get('co',points.ravel())
     obj.shape_key_add(name='基形',from_mix=False)
-    key=obj.shape_key_add(name=BLINK_KEY,from_mix=False)
-    key.data.foreach_set('co',(points+delta).ravel())
-    driver=key.driver_add('value').driver
-    driver.type='SUM'
-    control=driver.variables.new()
-    control.type='SINGLE_PROP'
-    control.targets[0].id=rig
-    control.targets[0].data_path='["合睑贴合"]'
+    for attribute in attributes:
+        name=BLINK_KEY if attribute==BLINK_ATTRIBUTE else attribute[len(MOTION_ATTRIBUTE):]
+        attr=obj.data.attributes[attribute]
+        attr.data.foreach_get('vector',delta.ravel())
+        obj.data.attributes.remove(attr)
+        key=obj.shape_key_add(name=name,from_mix=False)
+        key.data.foreach_set('co',(points+delta).ravel())
+        driver=key.driver_add('value').driver
+        driver.type='SUM'
+        control=driver.variables.new()
+        control.type='SINGLE_PROP'
+        control.targets[0].id=rig
+        control.targets[0].data_path='["'+name+'"]'
     obj.data.update()
     rig.update_tag()
 
@@ -149,7 +159,7 @@ def prepare_runtime(c,rig):
                 bpy.ops.mesh.select_mode(type='FACE')
                 bpy.ops.mesh.select_all(action='DESELECT')
                 editable=bmesh.from_edit_mesh(obj.data)
-                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM','GOD_RS','BODY_AdultFemaleRefined'] and abs(abs(v.co.x)-.033)<.023 and 1.682+rig.get('眼睑高度偏移',0.)<v.co.z<1.720+rig.get('眼睑高度偏移',0.) and v.co.y<-.125+rig.get('眼睑深度偏移',0.)}
+                protected_vertices={v for v in editable.verts if c.name in ['GOD_ZM','GOD_TD','GOD_ZR','GOD_XM','GOD_JM','GOD_RS','GOD_HT','BODY_AdultFemaleRefined'] and abs(abs(v.co.x)-.033)<.023 and 1.682+rig.get('眼睑高度偏移',0.)<v.co.z<1.720+rig.get('眼睑高度偏移',0.) and v.co.y<-.125+rig.get('眼睑深度偏移',0.)}
                 # 唇内返折也必须保留，塌缩会在微笑峰值把内层挤入外唇。
                 protected_vertices.update(v for v in editable.verts if abs(v.co.x)<.050 and 1.590+rig.get('口唇高度偏移',0.)<v.co.z<1.650+rig.get('口唇高度偏移',0.) and v.co.y<-.120+rig.get('口唇深度偏移',0.))
                 if c.name in ['GOD_ZR','GOD_XM','GOD_JM','GOD_RS']:

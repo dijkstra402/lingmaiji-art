@@ -13,4 +13,6 @@ GODS={
               'skills':['万木生','藤甲','枝缠'],'attack':'施法'},
     'rushou':{'id':'GOD_RS','title':'蓐收','skin':'蓐收','weapon':('WPN_SH_RS01','守衡盾'),
               'skills':['金身','反锋','天秤'],'attack':'施法'},
+    'houtu':{'id':'GOD_HT','title':'后土','skin':'后土','weapon':None,
+             'skills':['厚德','地动','归土'],'attack':'施法'},
 }

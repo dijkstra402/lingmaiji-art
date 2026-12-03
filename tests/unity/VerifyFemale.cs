@@ -25,26 +25,37 @@ public static class VerifyFemale
         AssetDatabase.CreateAsset(pipeline, "Assets/本地URP.asset");
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
-        LingMaiJiImport.ImportFemale();
-        const string folder = "Assets/LingMaiJi/BODY_AdultFemaleRefined";
+        var isHoutu = Environment.GetEnvironmentVariable("LINGMAIJI_ASSET") == "GOD_HT";
+        var asset = isHoutu ? "GOD_HT" : "BODY_AdultFemaleRefined";
+        var title = isHoutu ? "后土" : "成女精修底模";
+        var expectedBones = isHoutu ? 204 : 187;
+        var expectedClips = isHoutu ? 14 : 11;
+        if (isHoutu)
+            LingMaiJiImport.ImportHoutu();
+        if (!isHoutu)
+            LingMaiJiImport.ImportFemale();
+        var folder = "Assets/LingMaiJi/" + asset;
         var catalog = JsonUtility.FromJson<LingMaiJiImport.MaterialCatalog>(File.ReadAllText(folder + "/materials.json"));
-        var modelImporter = (ModelImporter)AssetImporter.GetAtPath(folder + "/BODY_AdultFemaleRefined.fbx");
+        var modelImporter = (ModelImporter)AssetImporter.GetAtPath(folder + "/" + asset + ".fbx");
         Assert.AreEqual(catalog.materials.Length, modelImporter.GetExternalObjectMap().Count, "成女模型没有保存全部材质映射");
         Assert.IsTrue(modelImporter.animationCompression == ModelImporterAnimationCompression.Off && modelImporter.importNormals == ModelImporterNormals.Import, "模型配置在纹理重导入时丢失");
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/成女精修底模.prefab");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/" + title + ".prefab");
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         var lod = instance.GetComponent<LODGroup>();
         Assert.AreEqual(3, lod.GetLODs().Length, "成女三级距离模型不完整");
-        var meshes = instance.GetComponentsInChildren<SkinnedMeshRenderer>().OrderBy(m => m.name).ToArray();
+        var allMeshes = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        Assert.AreEqual(isHoutu ? 4 : 3, allMeshes.Length, "人物与觉醒网格数量不符");
+        var meshes = allMeshes.Where(m => m.name.Contains("_LOD")).OrderBy(m => m.name).ToArray();
         Assert.AreEqual(3, meshes.Length, "成女底模意外包含额外人物网格");
-        var clips = AssetDatabase.LoadAllAssetsAtPath(folder + "/BODY_AdultFemaleRefined.fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
-        Assert.AreEqual(11, clips.Length, "成女十一种动作未完整导入");
+        var clips = AssetDatabase.LoadAllAssetsAtPath(folder + "/" + asset + ".fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
+        Assert.AreEqual(expectedClips, clips.Length, "人物动作未完整导入");
         var poseCount = 0;
+        var clothNormalError = 0f;
         foreach (var mesh in meshes)
         {
             mesh.forceMatrixRecalculationPerRender = true;
-            Assert.AreEqual(187, mesh.bones.Length, "成女完整骨架缺失");
-            var skinSlot = Array.FindIndex(mesh.sharedMaterials, m => m.name == "剑修_皮肤");
+            Assert.AreEqual(expectedBones, mesh.bones.Length, "成女完整骨架缺失");
+            var skinSlot = Array.FindIndex(mesh.sharedMaterials, m => m.name == (isHoutu ? "后土_皮肤" : "剑修_皮肤"));
             var rest = mesh.sharedMesh.vertices.Select(p => mesh.transform.TransformPoint(p)).ToArray();
             var top = mesh.sharedMesh.GetTriangles(skinSlot).Max(i => rest[i].y);
             Debug.Log(mesh.name + " 真实皮肤高度：" + top);
@@ -52,7 +63,43 @@ public static class VerifyFemale
             Assert.IsTrue(mesh.sharedMesh.boneWeights.All(w => Mathf.Abs(w.weight0 + w.weight1 + w.weight2 + w.weight3 - 1) < .0002f), "成女权重未归一化");
             Assert.IsTrue(mesh.sharedMaterials.All(m => m.shader.name == "Universal Render Pipeline/Lit" && m.shader.isSupported), "成女标准材质丢失");
             Assert.IsTrue(mesh.sharedMaterials.All(m => AssetDatabase.GetAssetPath(m) == folder + "/材质/" + m.name + ".mat"), "成女实际网格仍绑定FBX内置材质");
-            Assert.AreEqual(1, mesh.sharedMesh.blendShapeCount, "成女合睑修形未导入");
+            Assert.AreEqual(isHoutu ? 88 : 1, mesh.sharedMesh.blendShapeCount, "合睑或褶裙动作修形未完整导入");
+            Assert.IsTrue(mesh.sharedMesh.GetBlendShapeName(0).Contains("合睑贴合"), "实际合睑形态顺序不符");
+            if (isHoutu)
+            {
+                var skinVertices = mesh.sharedMesh.GetTriangles(skinSlot).Distinct().ToArray();
+                foreach (var label in new[] { "裙态_奔跑_7", "裙态_关节检查_13", "裙态_倒地_19" })
+                {
+                    var shape = Enumerable.Range(0, mesh.sharedMesh.blendShapeCount).Single(i => mesh.sharedMesh.GetBlendShapeName(i).EndsWith(label, StringComparison.Ordinal));
+                    var points = new Vector3[mesh.sharedMesh.vertexCount];
+                    var normals = new Vector3[points.Length];
+                    var tangents = new Vector3[points.Length];
+                    mesh.sharedMesh.GetBlendShapeFrameVertices(shape, 0, points, normals, tangents);
+                    Assert.IsTrue(normals.Any(p => p.sqrMagnitude > 1e-8f) && tangents.Any(p => p.sqrMagnitude > 1e-8f), "布料修形缺少实际方向差量：" + label);
+                    Assert.IsTrue(skinVertices.All(i => normals[i].sqrMagnitude < 1e-10f && tangents[i].sqrMagnitude < 1e-10f), "布料修形覆盖了身体方向：" + label);
+                }
+                var run = clips.Single(c => c.name.Contains("奔跑"));
+                run.SampleAnimation(instance, run.length * .25f);
+                var posed = new Mesh();
+                mesh.BakeMesh(posed);
+                var actualNormals = posed.normals;
+                var positions = posed.vertices;
+                var source = mesh.sharedMesh.vertices;
+                var baseNormals = mesh.sharedMesh.normals;
+                var unique = new System.Collections.Generic.HashSet<int>(Enumerable.Range(0, source.Length).GroupBy(i => (source[i], baseNormals[i], positions[i])).Where(g => g.Count() == 1).Select(g => g.Single()));
+                var root = Array.FindIndex(mesh.bones, b => b.name == "root_motion");
+                var weights = mesh.sharedMesh.boneWeights;
+                var runShape = Enumerable.Range(0, mesh.sharedMesh.blendShapeCount).Single(i => mesh.sharedMesh.GetBlendShapeName(i).EndsWith("裙态_奔跑_7", StringComparison.Ordinal));
+                var delta = new Vector3[source.Length];
+                mesh.sharedMesh.GetBlendShapeFrameVertices(runShape, 0, delta, null, null);
+                var changing = Enumerable.Range(0, source.Length).Where(i => unique.Contains(i) && weights[i].weight0 > .99999f && weights[i].boneIndex0 == root && delta[i].sqrMagnitude > 1e-10f).ToArray();
+                Assert.IsTrue(changing.Length > 0, "没有实际布料方向检查点");
+                posed.RecalculateNormals();
+                var reference = posed.normals;
+                clothNormalError = Mathf.Max(clothNormalError, changing.Max(i => Vector3.Angle(actualNormals[i], reference[i])));
+                Assert.IsTrue(clothNormalError < 1, "布料实际法线偏离变形曲面：" + clothNormalError);
+                UnityEngine.Object.DestroyImmediate(posed);
+            }
             foreach (var clip in clips)
             {
                 var sample = new Mesh();
@@ -110,13 +157,39 @@ public static class VerifyFemale
         var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         var pupilLuminance = 0f;
-        for (var view = 0; view < 8; view++)
+        var viewCount = isHoutu ? 16 : 8;
+        var aura = isHoutu ? allMeshes.Single(m => m.name == "GOD_HT_AWKFX") : null;
+        if (isHoutu)
+        {
+            Assert.IsFalse(aura.gameObject.activeSelf, "后土常态默认显示了觉醒山嶂");
+            Assert.IsTrue(aura.bones.All(b => meshes[0].bones.Contains(b)), "后土觉醒没有共享同一骨架");
+            Assert.IsTrue(new[] { "厚德", "地动", "归土" }.All(label => clips.Any(c => c.name.Contains(label))), "后土策划神技缺失");
+            var baked = new Mesh();
+            foreach (var label in new[] { "厚德", "地动", "归土" })
+            {
+                var skill = clips.Single(c => c.name.Contains(label));
+                skill.SampleAnimation(instance, 0);
+                aura.BakeMesh(baked);
+                var start = baked.vertices;
+                skill.SampleAnimation(instance, skill.length * .5f);
+                aura.BakeMesh(baked);
+                Assert.IsTrue(baked.vertices.Select((p, i) => Vector3.Distance(p, start[i])).Max() > .0003f, "后土觉醒神技没有实际蒙皮运动：" + label);
+                idle.SampleAnimation(instance, 0);
+                aura.BakeMesh(baked);
+                Assert.IsTrue(baked.vertices.Select((p, i) => Vector3.Distance(p, start[i])).Max() < .00001f, "后土觉醒切回站立存在残留：" + label);
+            }
+            UnityEngine.Object.DestroyImmediate(baked);
+        }
+        for (var view = 0; view < viewCount; view++)
         {
             idle.SampleAnimation(instance, 0);
             lod.ForceLOD(view < 3 ? view : 0);
-            camera.fieldOfView = view < 3 ? 32 : 24;
-            camera.transform.position = view < 3 ? new Vector3(-1.3f, 1.6f, 3.4f) : new Vector3(-.28f, 1.63f, 1.0f);
-            camera.transform.LookAt(view < 3 ? new Vector3(0, .88f, 0) : new Vector3(0, 1.59f, .035f));
+            var fullBody = view < 3 || view >= 8;
+            camera.fieldOfView = fullBody ? 32 : 24;
+            camera.transform.position = fullBody ? new Vector3(-1.3f, 1.6f, 3.4f) : new Vector3(-.28f, 1.63f, 1.0f);
+            camera.transform.LookAt(fullBody ? new Vector3(0, .88f, 0) : new Vector3(0, 1.59f, .035f));
+            if (isHoutu)
+                aura.gameObject.SetActive(view == 8);
             if (view == 4)
             {
                 camera.transform.position = new Vector3(-.85f, 1.63f, .35f);
@@ -133,6 +206,47 @@ public static class VerifyFemale
             {
                 camera.transform.position = new Vector3(-.55f, 1.75f, -.85f);
                 camera.transform.LookAt(new Vector3(0, 1.65f, -.045f));
+            }
+            if (view >= 9 && view <= 11)
+            {
+                var skill = clips.Single(c => c.name.Contains(new[] { "厚德", "地动", "归土" }[view - 9]));
+                skill.SampleAnimation(instance, skill.length * .5f);
+            }
+            if (view == 12)
+            {
+                camera.fieldOfView = 26;
+                camera.transform.position = new Vector3(-.34f, 1.0f, 1.2f);
+                camera.transform.LookAt(new Vector3(0, .89f, .05f));
+            }
+            if (view == 13)
+            {
+                var run = clips.Single(c => c.name.Contains("奔跑"));
+                run.SampleAnimation(instance, run.length * .25f);
+                camera.transform.position = new Vector3(-.9f, .9f, 1.9f);
+                camera.transform.LookAt(new Vector3(0, .55f, .02f));
+            }
+            if (view == 14)
+            {
+                var knee = clips.Single(c => c.name.Contains("关节检查"));
+                knee.SampleAnimation(instance, knee.length * .5f);
+                camera.transform.position = new Vector3(-1.2f, .8f, 2.1f);
+                camera.transform.LookAt(new Vector3(0, .55f, .02f));
+            }
+            if (view == 15)
+            {
+                var fall = clips.Single(c => c.name.Contains("倒地"));
+                fall.SampleAnimation(instance, fall.length * .75f);
+                var posed = new Mesh();
+                meshes[0].BakeMesh(posed);
+                var bounds = new Bounds(meshes[0].transform.TransformPoint(posed.vertices[0]), Vector3.zero);
+                foreach (var point in posed.vertices)
+                    bounds.Encapsulate(meshes[0].transform.TransformPoint(point));
+                camera.transform.position = bounds.center + new Vector3(-1.4f, 1.6f, 2.1f);
+                camera.transform.LookAt(bounds.center);
+                UnityEngine.Object.DestroyImmediate(posed);
+                var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                floor.name = "倒地检查地面";
+                floor.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(.22f, .24f, .23f) };
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
@@ -153,10 +267,10 @@ public static class VerifyFemale
                     pupilLuminance = Mathf.Max(pupilLuminance, darkest);
                 }
             }
-            File.WriteAllBytes(Path.Combine(output, "female-unity-" + view + ".jpg"), image.EncodeToJPG(88));
+            File.WriteAllBytes(Path.Combine(output, (isHoutu ? "houtu" : "female") + "-unity-" + view + ".jpg"), image.EncodeToJPG(88));
         }
         Assert.IsTrue(pupilLuminance < .25f, "实际近景没有出现深色瞳孔，眼球透明效果未完成");
-        File.WriteAllText(Path.Combine(output, "成女精修Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":187,\"动作数\":11,\"动作采样姿态\":" + poseCount + ",\"静音视角\":8,\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
-        Debug.Log("成女精修底模的三级网格、完整动作、合睑与八个静音视角检查通过。");
+        File.WriteAllText(Path.Combine(output, (isHoutu ? "后土" : "成女精修") + "Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":" + expectedBones + ",\"动作数\":" + expectedClips + ",\"动作采样姿态\":" + poseCount + ",\"静音视角\":" + viewCount + ",\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"布料最大法线误差度\":" + clothNormalError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"网格内存估值字节\":" + allMeshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m.sharedMesh)) + "}");
+        Debug.Log(title + "的三级网格、完整动作、合睑与" + viewCount + "个静音视角检查通过。");
     }
 }

@@ -20,7 +20,7 @@ parser=argparse.ArgumentParser(description='镇脉神将本地静音预览')
 parser.add_argument('--asset',choices=GODS,default='guardian')
 parser.add_argument('--format',choices=['source','glb','fbx'],default='source')
 parser.add_argument('--view',choices=['front','back','face','portrait','profile','eyes','crown','bracer','bracer-back','belt','belt-back','belt-clasp','footwear','footwear-back','armor','shoulder','grip','hand-palm','hand-back','weapon','awakening'],default='front')
-parser.add_argument('--pose',choices=['站立','行走','奔跑','受击','倒地','破阵','军魂','守关','关节检查','握拳','眨眼','微笑','凝神','缩地','招财','土遁','施法','炎爆','火环','焚天','冰封','寒潮','冰狱','万木生','藤甲','枝缠','金身','反锋','天秤'],default='站立')
+parser.add_argument('--pose',choices=sorted({'站立','行走','奔跑','受击','倒地','关节检查','握拳','眨眼','微笑','凝神'}|{god['attack'] for god in GODS.values()}|{skill for god in GODS.values() for skill in god['skills']}),default='站立')
 parser.add_argument('--skin-normal',choices=['on','off'],default='on',help='肤质法线着色对照')
 parser.add_argument('--frame',type=int,choices=range(1,26),default=1)
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
@@ -63,13 +63,14 @@ if args.format=='fbx':
             continue
         obj.hide_render=obj.name.endswith(('_LOD1','_LOD2')) or (obj.name==asset+'_AWKFX' and args.view!='awakening')
 scene=bpy.context.scene
-if args.skin_normal=='off':
+if args.skin_normal=='off' and args.asset!='houtu':
     material=next(m for m in bpy.data.materials if m.name in ['镇脉_风霜肤色','镇脉_皮肤','行脚_皮肤','行脚_风霜肤色','祝融_祭火肤色','祝融_皮肤','玄冥_清寒肤色','玄冥_皮肤','句芒_春和肤色','句芒_皮肤','蓐收_暖玉肤色','蓐收_皮肤'])
     material.node_tree.nodes.get('Principled BSDF').inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=0
 if args.view!='weapon':
     rig=next(o for o in scene.objects if o.type=='ARMATURE')
     play_action(rig,[o for o in scene.objects if o.type=='MESH'],args.pose,args.format)
     scene.frame_set(args.frame)
+height_offset=(rig.matrix_world@rig.data.bones['eye.L'].head_local).z-1.70 if args.asset=='houtu' else 0.
 bpy.context.view_layer.update()
 graph=bpy.context.evaluated_depsgraph_get()
 points=[]
@@ -97,16 +98,16 @@ if args.view in ['footwear','footwear-back']:
     ankle=rig.matrix_world@rig.pose.bones['foot.R'].head
     points=[p for p in points if (p-ankle).length<.24]
 if args.view=='face':
-    points=[p for p in points if abs(p.x)<.25 and 1.57<p.z<2.17]
+    points=[p for p in points if abs(p.x)<.25 and 1.57+height_offset<p.z<2.17+height_offset]
 if args.view in ['portrait','profile']:
-    points=[p for p in points if abs(p.x)<.14 and (1.43 if earth else 1.57)<p.z<(1.86 if earth else 1.76) and p.y<.02]
+    points=[p for p in points if abs(p.x)<.14 and (1.43 if earth else 1.57)+height_offset<p.z<(1.86 if earth else 1.76)+height_offset and p.y<.02]
 if args.view=='eyes':
     eye=rig.matrix_world@rig.pose.bones['eye.L'].head.lerp(rig.pose.bones['eye.R'].head,.5)
     points=[p for p in points if abs(p.x-eye.x)<.078 and abs(p.z-eye.z)<.035 and p.y<eye.y+.02]
 if args.view=='armor':
-    points=[p for p in points if abs(p.x)<.40 and 1.02<p.z<1.57]
+    points=[p for p in points if abs(p.x)<.40 and 1.02+height_offset<p.z<1.57+height_offset]
 if args.view=='crown':
-    points=[p for p in points if abs(p.x)<(.28 if args.asset=='jumang' else .16) and 1.755<p.z<(2.16 if args.asset=='jumang' else 1.98)]
+    points=[p for p in points if abs(p.x)<(.28 if args.asset=='jumang' else .16) and 1.755+height_offset<p.z<(2.16 if args.asset=='jumang' else 1.98)+height_offset]
 if args.view=='grip':
     center=rig.matrix_world@rig.pose.bones['wrist.R'].head
     points=[p for p in points if (p-center).length<.17]
@@ -115,7 +116,7 @@ if args.view in ['bracer','bracer-back']:
     points=[p for p in points if (p-center).length<.095]
 if args.view in ['belt','belt-back','belt-clasp']:
     root=rig.pose.bones['root']
-    center=rig.matrix_world@root.matrix@root.bone.matrix_local.inverted()@Vector((0,0,1.037))
+    center=rig.matrix_world@root.matrix@root.bone.matrix_local.inverted()@Vector((0,0,1.037+height_offset))
     points=[p for p in points if abs(p.z-center.z)<.075 and abs(p.x-center.x)<(.09 if args.view=='belt-clasp' else .25) and (args.view!='belt-clasp' or p.y<center.y-.055)]
 low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
 high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))

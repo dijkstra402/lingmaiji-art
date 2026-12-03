@@ -84,6 +84,12 @@ public static class LingMaiJiImport
         ImportAsset("Assets/LingMaiJi/BODY_AdultFemaleRefined", "BODY_AdultFemaleRefined", "成女精修底模");
     }
 
+    [MenuItem("灵脉纪/导入后土")]
+    public static void ImportHoutu()
+    {
+        ImportAsset("Assets/LingMaiJi/GOD_HT", "GOD_HT", "后土");
+    }
+
     static void ImportAsset(string folder, string asset, string displayName)
     {
         var modelPath = folder + "/" + asset + ".fbx";

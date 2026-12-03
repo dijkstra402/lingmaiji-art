@@ -1,4 +1,5 @@
 """核对真实成女骨点、连续拓扑、四影响蒙皮与表情闭合复位。"""
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -14,10 +15,16 @@ from eye_surface import eye_sampler
 from guardian_playback import play_action
 from build_bodies import rotate_world
 
-bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets/灵脉纪_成女精修.blend'))
-scene=bpy.data.scenes['成女精修_编辑']
+parser=argparse.ArgumentParser(description='成女与后土头脸实际检查')
+parser.add_argument('--asset',choices=['female','houtu'],default='female')
+args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+is_houtu=args.asset=='houtu'
+asset='GOD_HT' if is_houtu else 'BODY_AdultFemaleRefined'
+title='后土' if is_houtu else '成女精修'
+bpy.ops.wm.open_mainfile(filepath=str(ROOT/'assets'/('灵脉纪_'+title+'.blend')))
+scene=bpy.data.scenes[title+'_编辑']
 bpy.context.window.scene=scene
-c=bpy.data.collections['BODY_AdultFemaleRefined']
+c=bpy.data.collections[asset]
 rig=next(o for o in c.objects if o.type=='ARMATURE')
 body=next(o for o in c.objects if o.name.startswith('连续人体_'))
 eyes=next(o for o in c.objects if o.name.startswith('双眼_'))
@@ -25,7 +32,7 @@ with bpy.data.libraries.load(str(ROOT/'assets/灵脉纪_四体型.blend')) as (s
     target.collections=['BODY_AdultMale','BODY_AdultFemale']
 female=next(o for o in target.collections[1].objects if o.name.startswith('连续人体_'))
 reference=female.find_armature()
-assert len(body.data.vertices)==13380 and len(rig.data.bones)==187,'成女控制拓扑或完整骨架缺失'
+assert len(body.data.vertices)==13380 and len(rig.data.bones)==(204 if is_houtu else 187),'成女控制拓扑或完整骨架缺失'
 assert [tuple(p.vertices) for p in body.data.polygons]==[tuple(p.vertices) for p in female.data.polygons],'成女体型对应关系被破坏'
 assert np.array_equal(np.array([d.uv[:] for d in body.data.uv_layers.active.data]),np.array([d.uv[:] for d in female.data.uv_layers.active.data])),'原始皮肤UV未保留'
 
@@ -76,7 +83,7 @@ def coordinates():
 
 
 labels=[a.name.rsplit('_',1)[1] for a in bpy.data.actions if a.name.startswith(rig.name+'_')]
-assert len(labels)==11,'成女缺少八种基础动作与三种表情'
+assert len(labels)==(14 if is_houtu else 11),'成女缺少八种基础动作与三种表情'
 report={'骨骼数':len(rig.data.bones),'连续人体控制点':len(body.data.vertices),'真实成女骨点数':len(reference.data.bones),'动作':{},'错误恢复':'真实破坏眼骨位置后拒绝，恢复后通过'}
 
 
@@ -168,5 +175,5 @@ for angle in [0,-25,25]:
     report['发际检查'].append({'转头度':angle,'皮肤交面':0})
 pose('站立',1)
 report['检查结果']='通过'
-(ROOT/'docs/成女精修检查.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+(ROOT/'docs'/('后土头脸检查.json' if is_houtu else '成女精修检查.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(report,ensure_ascii=False),flush=True)

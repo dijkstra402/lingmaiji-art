@@ -18,8 +18,8 @@ from runtime_emei import disconnect_fbx_bones
 from guardian_playback import lod_meshes,play_action
 from god_assets import GODS
 
-parser=argparse.ArgumentParser(description='神将实际游戏文件回读')
-parser.add_argument('--asset',choices=GODS,default='guardian')
+parser=argparse.ArgumentParser(description='成男神灵实际回读；后土使用 verify_female_exports.py --asset houtu 和本机Unity检查')
+parser.add_argument('--asset',choices=[name for name in GODS if name!='houtu'],default='guardian')
 parser.add_argument('--format',choices=['glb','fbx'],default='glb')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 earth=args.asset=='earthgod'

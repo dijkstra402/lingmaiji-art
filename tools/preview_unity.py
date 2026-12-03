@@ -17,6 +17,8 @@ args=parser.parse_args()
 asset={'emei':'CHR_M01_EM01','female':'BODY_AdultFemaleRefined'}[args.asset] if args.asset in ['emei','female'] else GODS[args.asset]['id']
 title={'emei':'峨嵋','female':'成女精修'}[args.asset] if args.asset in ['emei','female'] else GODS[args.asset]['title']
 checker={'emei':'VerifyEmei','female':'VerifyFemale'}[args.asset] if args.asset in ['emei','female'] else 'VerifyGuardian'
+if args.asset=='houtu':
+    checker='VerifyFemale'
 source=ROOT/'exports'/asset
 if not args.unity.is_file() or not (source/(asset+'.fbx')).is_file():
     parser.error('需要已安装的 Unity 和对应导出脚本生成的完整 FBX。')
@@ -45,7 +47,7 @@ report=preview/(title+'Unity检查.json')
 report.unlink(missing_ok=True)
 log=project.parent/'unity-preview.log'
 env=dict(os.environ,LINGMAIJI_PREVIEW_OUT=str(preview),LINGMAIJI_ASSET=asset)
-if args.asset in GODS:
+if args.asset in GODS and args.asset!='houtu':
     refs=json.loads((ROOT/'docs'/(title+'头脸检查.json')).read_text())['眨眼关节峰值']
     for bone,pose in refs.items():
         env['LINGMAIJI_BLINK_'+bone]=str(pose['局部转角度'])+','+str(pose['轴心位移米'])

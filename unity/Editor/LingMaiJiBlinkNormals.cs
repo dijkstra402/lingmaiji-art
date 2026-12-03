@@ -41,48 +41,15 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
                 lids[weights[i].boneIndex1] && weights[i].weight1 > 1e-5f ||
                 lids[weights[i].boneIndex2] && weights[i].weight2 > 1e-5f ||
                 lids[weights[i].boneIndex3] && weights[i].weight3 > 1e-5f).ToArray();
-            // 邻面参与平滑，扩展时只读取初始影响集合，避免沿整个网格蔓延。
-            var affected = (bool[])moved.Clone();
             var triangles = mesh.triangles;
-            for (var i = 0; i < triangles.Length; i += 3)
-            {
-                if (!moved[triangles[i]] && !moved[triangles[i + 1]] && !moved[triangles[i + 2]])
-                    continue;
-                affected[triangles[i]] = true;
-                affected[triangles[i + 1]] = true;
-                affected[triangles[i + 2]] = true;
-            }
+            var affected = ExpandNeighbors(moved, triangles);
             // 从真实闭眼几何取得方向，再逆蒙皮回静止空间；静止部件保留原法线。
             var surface = new Mesh();
             renderer.BakeMesh(surface);
             var sourcePoints = mesh.vertices;
             var eyeCenters = renderer.bones.Where(b => b.name == "eye.L" || b.name == "eye.R").Select(b => b.position).ToArray();
             var baseNormals = mesh.normals;
-            var evaluatedPoints = surface.vertices;
-            var map = new int[evaluatedPoints.Length];
-            var groups = new Dictionary<(Vector3, Vector3, Vector3), int>();
-            var joinedPoints = new List<Vector3>();
-            // 只在参照中连接同源、同方向、同求值位置的拆点，保留硬边与闭眼接触层。
-            for (var i = 0; i < map.Length; i++)
-            {
-                var point = (sourcePoints[i], baseNormals[i], evaluatedPoints[i]);
-                if (groups.TryGetValue(point, out var index))
-                {
-                    map[i] = index;
-                    continue;
-                }
-                map[i] = joinedPoints.Count;
-                groups.Add(point, map[i]);
-                joinedPoints.Add(evaluatedPoints[i]);
-            }
-            var joined = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            joined.vertices = joinedPoints.ToArray();
-            joined.triangles = triangles.Select(i => map[i]).ToArray();
-            joined.RecalculateNormals();
-            var smoothNormals = joined.normals;
-            surface.normals = map.Select(i => smoothNormals[i]).ToArray();
-            UnityEngine.Object.DestroyImmediate(joined);
-            surface.RecalculateTangents();
+            RecalculateSurface(surface, sourcePoints, baseNormals, triangles);
             var targetNormals = surface.normals;
             var targetTangents = surface.tangents;
             var baseTangents = mesh.tangents;
@@ -105,8 +72,35 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
                 tangents[i] = inverse.MultiplyVector((Vector3)targetTangents[i]).normalized - (Vector3)baseTangents[i];
             }
             UnityEngine.Object.DestroyImmediate(surface);
+            var otherShapes = new List<(string name, float weight, Vector3[] points, Vector3[] normals, Vector3[] tangents)>();
+            for (var shape = 1; shape < mesh.blendShapeCount; shape++)
+            {
+                var shapePoints = new Vector3[mesh.vertexCount];
+                var shapeNormals = new Vector3[mesh.vertexCount];
+                var shapeTangents = new Vector3[mesh.vertexCount];
+                mesh.GetBlendShapeFrameVertices(shape, 0, shapePoints, null, null);
+                var cloth = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                cloth.vertices = sourcePoints.Select((point, i) => point + shapePoints[i]).ToArray();
+                cloth.triangles = triangles;
+                cloth.uv = mesh.uv;
+                RecalculateSurface(cloth, sourcePoints, baseNormals, triangles);
+                var clothNormals = cloth.normals;
+                var clothTangents = cloth.tangents;
+                var changing = ExpandNeighbors(shapePoints.Select(point => point.sqrMagnitude > 1e-14f).ToArray(), triangles);
+                for (var i = 0; i < shapePoints.Length; i++)
+                {
+                    if (!changing[i])
+                        continue;
+                    shapeNormals[i] = clothNormals[i] - baseNormals[i];
+                    shapeTangents[i] = (Vector3)clothTangents[i] - (Vector3)baseTangents[i];
+                }
+                UnityEngine.Object.DestroyImmediate(cloth);
+                otherShapes.Add((mesh.GetBlendShapeName(shape), mesh.GetBlendShapeFrameWeight(shape, 0), shapePoints, shapeNormals, shapeTangents));
+            }
             mesh.ClearBlendShapes();
             mesh.AddBlendShapeFrame(name, weight, positions, normals, tangents);
+            foreach (var shape in otherShapes)
+                mesh.AddBlendShapeFrame(shape.name, shape.weight, shape.points, shape.normals, shape.tangents);
         }
         blink.SampleAnimation(model, 0);
         foreach (var state in rest)
@@ -116,4 +110,49 @@ sealed class LingMaiJiBlinkNormals : AssetPostprocessor
             state.bone.localScale = state.scale;
         }
     }
+
+    static bool[] ExpandNeighbors(bool[] moved, int[] triangles)
+    {
+        // 只读取初始影响集合，避免把方向整理扩散到静止部件。
+        var affected = (bool[])moved.Clone();
+        for (var i = 0; i < triangles.Length; i += 3)
+        {
+            if (!moved[triangles[i]] && !moved[triangles[i + 1]] && !moved[triangles[i + 2]])
+                continue;
+            affected[triangles[i]] = true;
+            affected[triangles[i + 1]] = true;
+            affected[triangles[i + 2]] = true;
+        }
+        return affected;
+    }
+
+    static void RecalculateSurface(Mesh surface, Vector3[] sourcePoints, Vector3[] baseNormals, int[] triangles)
+    {
+        var evaluatedPoints = surface.vertices;
+        var map = new int[evaluatedPoints.Length];
+        var groups = new Dictionary<(Vector3, Vector3, Vector3), int>();
+        var joinedPoints = new List<Vector3>();
+        // 只在参照中连接同源、同方向、同求值位置的拆点，保留硬边与闭眼接触层。
+        for (var i = 0; i < map.Length; i++)
+        {
+            var point = (sourcePoints[i], baseNormals[i], evaluatedPoints[i]);
+            if (groups.TryGetValue(point, out var index))
+            {
+                map[i] = index;
+                continue;
+            }
+            map[i] = joinedPoints.Count;
+            groups.Add(point, map[i]);
+            joinedPoints.Add(evaluatedPoints[i]);
+        }
+        var joined = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        joined.vertices = joinedPoints.ToArray();
+        joined.triangles = triangles.Select(i => map[i]).ToArray();
+        joined.RecalculateNormals();
+        var smoothNormals = joined.normals;
+        surface.normals = map.Select(i => smoothNormals[i]).ToArray();
+        UnityEngine.Object.DestroyImmediate(joined);
+        surface.RecalculateTangents();
+    }
+
 }

@@ -1,4 +1,4 @@
-"""实测三位神灵的合睑属性与形态是否按原关键帧连续求值。"""
+"""实测已登记神灵的合睑属性与形态是否按原关键帧连续求值。"""
 import json
 import sys
 from pathlib import Path
@@ -18,7 +18,7 @@ for god in GODS.values():
     blink=bpy.data.actions[rig.name+'_眨眼']
     curve=next(f for layer in blink.layers for strip in layer.strips for f in strip.channelbag(blink.slots[0]).fcurves if f.data_path=='["合睑贴合"]')
     authored={int(point.co.x):float(point.co.y) for point in curve.keyframe_points}
-    meshes=[o for o in bpy.data.collections[god['id']].objects if o.type=='MESH' and o.data.shape_keys]
+    meshes=[o for o in bpy.data.collections[god['id']].objects if o.type=='MESH' and o.data.shape_keys and '合睑贴合' in o.data.shape_keys.key_blocks]
     assert len(meshes)>=2,'缺少实际眼睑形态'
     rig.animation_data_create().action=blink
     rig.animation_data.action_slot=blink.slots[0]
@@ -43,4 +43,4 @@ for god in GODS.values():
     records.append({'角色':god['title'],'正反播放采样':samples,'动作切换复位':'通过'})
 assert not errors,'小数合睑权重被取整或未正确驱动：'+str(errors[:12])
 (ROOT/'docs/合睑连续控制检查.json').write_text(json.dumps(records,ensure_ascii=False,indent=2)+'\n')
-print('三位神灵的连续合睑、形态驱动与切换复位检查通过。',flush=True)
+print('已登记神灵的连续合睑、形态驱动与切换复位检查通过。',flush=True)

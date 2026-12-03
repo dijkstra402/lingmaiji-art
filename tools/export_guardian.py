@@ -87,9 +87,22 @@ if args.format=='glb':
     data['scenes']=[{'name':title+'_'+('觉醒' if awakened else '正常')+'_LOD'+str(level),
                      'nodes':base+[node]+([effect] if awakened else [])} for awakened in [False,True] for level,node in enumerate(lods)]
     data['scene']=0
+    binary=raw[20+length:]
+    if args.asset=='houtu':
+        # 原生导出会重复存放逐帧修形；相同字节共享偏移，不改精度和访问器。
+        payload=bytearray()
+        offsets={}
+        for view in data['bufferViews']:
+            content=raw[28+length+view.get('byteOffset',0):28+length+view.get('byteOffset',0)+view['byteLength']]
+            if content not in offsets:
+                offsets[content]=len(payload)
+                payload.extend(content)
+                payload.extend(b'\0'*((-len(payload))%4))
+            view['byteOffset']=offsets[content]
+        data['buffers'][0]['byteLength']=len(payload)
+        binary=struct.pack('<I4s',len(payload),b'BIN\0')+payload
     chunk=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     chunk+=b' '*((-len(chunk))%4)
-    binary=raw[20+length:]
     path.write_bytes(struct.pack('<4sII',b'glTF',2,20+len(chunk)+len(binary))+struct.pack('<I4s',len(chunk),b'JSON')+chunk+binary)
     catalog=json.loads(catalog_path.read_text())
     catalog['运行时']={'层级三角面':[len(o.data.loop_triangles) for o in levels],'觉醒附加三角面':len(aura.data.loop_triangles),
