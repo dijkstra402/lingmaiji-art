@@ -116,8 +116,8 @@ if args.view in ['bracer','bracer-back']:
     points=[p for p in points if (p-center).length<.095]
 if args.view in ['belt','belt-back','belt-clasp']:
     root=rig.pose.bones['root']
-    center=rig.matrix_world@root.matrix@root.bone.matrix_local.inverted()@Vector((0,0,1.037+height_offset))
-    points=[p for p in points if abs(p.z-center.z)<.075 and abs(p.x-center.x)<(.09 if args.view=='belt-clasp' else .25) and (args.view!='belt-clasp' or p.y<center.y-.055)]
+    center=rig.matrix_world@root.matrix@root.bone.matrix_local.inverted()@Vector((0,0,.88 if args.asset=='houtu' else 1.037+height_offset))
+    points=[p for p in points if abs(p.z-center.z)<(.12 if args.asset=='houtu' else .075) and abs(p.x-center.x)<(.09 if args.view=='belt-clasp' else .25) and (args.view!='belt-clasp' or p.y<center.y-.055)]
 low=Vector(tuple(min(p[axis] for p in points) for axis in range(3)))
 high=Vector(tuple(max(p[axis] for p in points) for axis in range(3)))
 center=(low+high)/2

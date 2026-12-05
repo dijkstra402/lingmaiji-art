@@ -68,25 +68,39 @@ def ornaments(c,rig,mats):
         for label,root,drop,rx,ry,bone in [
             ('冠垂',Vector((sign*.087,head_y-.004,1.667)),.078,.007,.011,'crown_tassel.'+side),
             ('耳珰',Vector((sign*.082,head_y+.005,1.568)),.061,.009,.013,'ear_hanger.'+side),
-            ('腰璧',Vector((sign*.061,-.170,.942)),.103,.024,.029,'waist_jade.'+side)]:
+            ('腰璧',Vector((sign*.033,-.170,c.objects['后土衣_玉组束腰']['佩饰挂点高度'])),.103,.016,.024,'waist_jade.'+side)]:
+            up=Vector((0,0,1))
             if label=='腰璧':
                 p,n,_,_=tree.ray_cast(Vector((root.x,-.5,root.z)),Vector((0,1,0)),1)
                 assert p is not None,'后土腰璧未落在束带上'
-                root=p+n*.003
+                root=p+n*.004
+                supports=[]
+                for offset in np.linspace(.015,drop+2.2*ry,25):
+                    for x in [root.x-rx-.004,root.x,root.x+rx+.004]:
+                        p=tree.ray_cast(Vector((x,-.5,root.z-offset)),Vector((0,1,0)),1)[0]
+                        assert p is not None,'后土悬佩前方没有实际衣裙'
+                        supports.append((root.y-p.y+.006)/offset)
+                up=Vector((0,max(0,max(supports)),1)).normalized()
             if label=='耳珰':
                 p,n,_,_=tree.find_nearest(root)
                 root=p+n*.0025
             if label=='冠垂':
                 support=points[0 if side=='L' else 64]
                 stroke(brackets,[support,support.lerp(root,.5)+Vector((0,0,.008)),root],.00085,lambda j:{'head':1},8)
-            anchors[bone]=(root,drop+2*ry)
+            anchors[bone]=(root,root-up*(drop+2*ry))
             metal,jade=Surface(),Surface()
+            if label=='腰璧':
+                outward=Vector((1,0,0)).cross(up).normalized()
+                metal.loft([(root+outward*offset,Vector((radius,0,0)),up*radius)
+                            for offset,radius in [(-.004,.0026),(-.0037,.003),(-.0032,.0027),(-.003,.0012),
+                                                  (.0008,.0012),(.0012,.0029),(.0018,.0032),(.0022,.0027)]],
+                           lambda j,a:{'root':1},24)
             count=2*math.ceil((drop/.0048+1)/2)
             for j in range(count):
-                ring(metal,root-Vector((0,0,j*.0048)),(1,0,0) if j%2==0 else (0,1,0),(0,0,1),.0024,.0033,.00065,.00065,{bone:1},24)
-            center=root-Vector((0,0,(count-1)*.0048+ry*.6))
-            ring(jade,center,(1,0,0),(0,0,1),rx,ry,.0030 if label=='腰璧' else .0018,.0023,{bone:1},64)
-            ring(metal,center,(1,0,0),(0,0,1),rx+.0032,ry+.0032,.0008,.0010,{bone:1},64)
+                ring(metal,root-up*(j*.0048),(1,0,0) if j%2==0 else Vector((1,0,0)).cross(up),up,.0024,.0033,.00065,.00065,{bone:1},24)
+            center=root-up*((count-1)*.0048+ry*.6)
+            ring(jade,center,(1,0,0),up,rx,ry,.0030 if label=='腰璧' else .0018,.0023,{bone:1},64)
+            ring(metal,center,(1,0,0),up,rx+.0032,ry+.0032,.0008,.0010,{bone:1},64)
             metal.build('后土佩_'+label+'贯通链与包金.'+side,c,mats['gold'],rig)
             jade.build('后土佩_'+label+'闭合温玉.'+side,c,mats['jade'],rig)
     brackets.build('后土冠_双侧步摇承托',c,mats['gold'],rig)
@@ -94,10 +108,10 @@ def ornaments(c,rig,mats):
     rig.select_set(True)
     bpy.context.view_layer.objects.active=rig
     bpy.ops.object.mode_set(mode='EDIT')
-    for name,(root,length) in anchors.items():
+    for name,(root,tail) in anchors.items():
         bone=rig.data.edit_bones[name]
         bone.head=root
-        bone.tail=root-Vector((0,0,length))
+        bone.tail=tail
     bpy.ops.object.mode_set(mode='OBJECT')
     rig.select_set(False)
 

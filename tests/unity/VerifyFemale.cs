@@ -157,7 +157,7 @@ public static class VerifyFemale
         var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         var pupilLuminance = 0f;
-        var viewCount = isHoutu ? 16 : 8;
+        var viewCount = isHoutu ? 17 : 8;
         var aura = isHoutu ? allMeshes.Single(m => m.name == "GOD_HT_AWKFX") : null;
         if (isHoutu)
         {
@@ -247,6 +247,13 @@ public static class VerifyFemale
                 var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
                 floor.name = "倒地检查地面";
                 floor.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(.22f, .24f, .23f) };
+            }
+            if (view == 16)
+            {
+                GameObject.Find("倒地检查地面").SetActive(false);
+                camera.fieldOfView = 26;
+                camera.transform.position = new Vector3(0, .97f, 1.1f);
+                camera.transform.LookAt(new Vector3(0, .88f, .13f));
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;

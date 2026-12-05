@@ -4,10 +4,12 @@ import math
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 from earthgod_costume import fit_weave_pitch
 from geometry import Surface,stroke
 from guardian_tailoring import fit_outside
+from houtu_belt import make_belt
 from houtu_drape import drape
 from houtu_embroidery import embroider_cloud,embroider_skirt
 from zhurong_costume import reference,thin_shell
@@ -176,40 +178,24 @@ def clothe(c,rig,body,mats,scene,sculpt):
     for modifier in masks:
         modifier.show_viewport=True
     skirt_donor,skirt_project,skirt_tree,_points,_rows=reference(obj,rig)
-    belt=Surface()
-    for j in range(17):
-        z=waist-.022+.048*j/16
-        for i in range(128):
-            a=math.tau*i/128
-            direction=Vector((math.cos(a),math.sin(a),0))
-            hits=[hit for shape in [tree,skirt_tree] if (hit:=shape.ray_cast(direction*.7+Vector((0,0,z)),-direction,1.4)[0]) is not None]
-            assert hits,'后土束带没有找到衣装承托'
-            p=max(hits,key=lambda hit:hit.dot(direction))+direction*.003
-            belt.vertex(p,{'root':1},(i/128*8,j/16))
-    belt.faces=[(j*128+i,j*128+(i+1)%128,(j+1)*128+(i+1)%128,(j+1)*128+i) for j in range(16) for i in range(128)]
-    belt_obj=belt.build('后土衣_玉组束腰',c,mats['ivory'],rig)
-    belt_obj.data.materials.append(mats['gold'])
-    for face in belt_obj.data.polygons:
-        face.material_index=1 if face.index//128 in [0,15] else 0
-    thin_shell(belt_obj,.0020)
-    belt_obj['运行时保留薄层']=True
+    belt=make_belt(c,rig,mats,tree,skirt_tree,waist)
+    bpy.context.view_layer.update()
+    belt_tree=BVHTree.FromObject(belt,bpy.context.evaluated_depsgraph_get())
     for side,sign in [('L',1),('R',-1)]:
         ribbon=Surface()
         for j in range(65):
             t=j/64
             center=Vector((sign*(.085+.040*t),-.175-.025*math.sin(t*math.pi),1.365-1.15*t))
-            hit=(tree if center.z>waist else skirt_tree).ray_cast(Vector((center.x,-.5,center.z)),Vector((0,1,0)),1)[0]
-            if hit is not None:
-                center.y=hit.y-.008
             width=.021+.006*math.sin(t*math.pi)
             lower=max(0,min(1,(t-.48)/.32))
             for k in range(9):
                 u=k/8*2-1
                 row={f'ribbon0.{side}':1-lower,f'ribbon1.{side}':lower}
                 point=center+Vector((u*width,0,.003*u*u*t))
-                hit=(tree if point.z>waist else skirt_tree).ray_cast(Vector((point.x,-.5,point.z)),Vector((0,1,0)),1)[0]
-                assert hit is not None,'后土垂帛边缘未落在连续衣裙外表面：'+str((side,j,k,point[:]))
-                point.y=hit.y-.009-.0012*math.cos(u*math.pi)
+                supports=[hit for shape in [tree if point.z>waist else skirt_tree,belt_tree] for dz in [-.009,0,.009]
+                          if (hit:=shape.ray_cast(Vector((point.x,-.5,point.z+dz)),Vector((0,1,0)),1)[0]) is not None]
+                assert supports,'后土垂帛边缘未落在连续衣裙外表面：'+str((side,j,k,point[:]))
+                point.y=min(hit.y for hit in supports)-.009-.0012*math.cos(u*math.pi)
                 flesh=skin.ray_cast(Vector((point.x,-.5,point.z)),Vector((0,1,0)),1)[0]
                 if flesh is not None:
                     point.y=min(point.y,flesh.y-.014)
