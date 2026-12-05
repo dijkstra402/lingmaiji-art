@@ -7,8 +7,9 @@ from mathutils import Matrix,Vector
 from mathutils.bvhtree import BVHTree
 
 from geometry import Surface,stroke
+from houtu_crown import make_crown
 from natural_rocks import stone as sculpt_rock
-from xuanming_costume import droplet,envelope,finish
+from xuanming_costume import envelope
 
 
 def ring(surface,center,across,up,rx,ry,width,depth,row,segments=96):
@@ -47,21 +48,7 @@ def ornaments(c,rig,mats):
             band.vertex(points[i]+.0016*(up*math.cos(a)+across*math.sin(a)),{'head':1},(i/128,j/12))
     band.faces=[(i*12+j,((i+1)%128)*12+j,((i+1)%128)*12+(j+1)%12,i*12+(j+1)%12) for i in range(128) for j in range(12)]
     band.build('后土冠_贴合盘发冠箍',c,mats['gold'],rig)
-    frames,stones,veins=Surface(),Surface(),Surface()
-    span=max(abs(p.x) for p in points)*.78
-    for k in range(-2,3):
-        root=tree.ray_cast(Vector((k/2*span,-.5,1.666)),Vector((0,1,0)),.8)[0]
-        assert root is not None,'后土山冠根部未找到发面'
-        height=.100-.012*abs(k)
-        center=root+Vector((0,-.004,height*.44))
-        droplet(frames,center,(1,0,0),(0,0,1),span*.42,height,.0024,{'head':1},hole=True)
-        droplet(stones,center+Vector((0,-.0018,0)),(1,0,0),(0,0,1),span*.23,height*.61,.0032,{'head':1})
-        for side in [-1,1]:
-            path=[center+Vector((side*(.001+.006*t),-.005,-height*.22+height*.43*t)) for t in np.linspace(0,1,25)]
-            stroke(veins,path,.00030,lambda j:{'head':1},6)
-    finish(frames.build('后土冠_五叶透雕山冠',c,mats['gold'],rig),.00015)
-    finish(stones.build('后土冠_五嵌黄玉',c,mats['jade'],rig),.00012)
-    veins.build('后土冠_山叶细金脉',c,mats['gold'],rig)
+    make_crown(c,rig,mats)
     anchors={}
     brackets=Surface()
     for side,sign in [('L',1),('R',-1)]:
