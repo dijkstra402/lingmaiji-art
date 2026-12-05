@@ -59,9 +59,9 @@ for obj in [o for o in [*c.objects,*awake.objects] if o.type=='MESH']:
 for modifier in body.modifiers:
     if modifier.type=='MASK':
         modifier.show_viewport=False
-garments=[o for o in c.objects if o.name.startswith(('后土衣_四合云肩','后土衣_云肩山河绣','后土衣_地母长褶裙','后土衣_连山纹裙缘','后土衣_双垂帛','后土衣_玉组束腰'))]
+garments=[o for o in c.objects if o.name.startswith(('后土衣_四合云肩','后土衣_云肩山河绣','后土衣_地母长褶裙','后土衣_连山纹裙缘','后土衣_双垂帛','后土衣_玉组束腰','后土衣_连续领口包边','后土衣_双层交领','后土衣_领边金线'))]
 graph=bpy.context.evaluated_depsgraph_get()
-report={'骨骼数':204,'动作数':14,'塑形坐标校验及错误恢复':'通过','蒙皮检查':[]}
+report={'骨骼数':204,'动作数':14,'塑形坐标校验及错误恢复':'通过','受检衣件':[o.name for o in garments],'蒙皮检查':[]}
 for preserve in [True,False]:
     if not preserve:
         rig.animation_data_clear()
@@ -108,7 +108,7 @@ for preserve in [True,False]:
                 tree=BVHTree.FromObject(obj,graph)
                 overlap=tree.overlap(skin)
                 assert not overlap,'后土衣装与皮肤交面：'+str((preserve,label,frame,obj.name,len(overlap)))
-                if obj.name.startswith(('后土衣_地母长褶裙','后土衣_双垂帛')):
+                if obj.name.startswith(('后土衣_地母长褶裙','后土衣_双垂帛','后土衣_连续领口包边','后土衣_双层交领')):
                     mesh.calc_loop_triangles()
                     faces=[tuple(t.vertices) for t in mesh.loop_triangles]
                     surface=BVHTree.FromPolygons([v.co for v in mesh.vertices],faces,all_triangles=True)
@@ -127,7 +127,7 @@ play_action(rig,[],'站立','source')
 scene.frame_set(1)
 bpy.context.view_layer.update()
 closed=[]
-for obj in [o for o in [*c.objects,*awake.objects] if o.name.startswith(('后土冠_','后土佩_','后土地脉_六峰','后土地脉_承山'))]:
+for obj in [o for o in [*c.objects,*awake.objects] if o.name.startswith(('后土冠_','后土佩_','后土地脉_六峰','后土地脉_承山','后土衣_连续领口包边','后土衣_双层交领','后土衣_领边金线'))]:
     evaluated=obj.evaluated_get(graph)
     mesh=evaluated.to_mesh()
     bm=bmesh.new()

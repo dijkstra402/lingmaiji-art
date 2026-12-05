@@ -10,6 +10,7 @@ from earthgod_costume import fit_weave_pitch
 from geometry import Surface,stroke
 from guardian_tailoring import fit_outside
 from houtu_belt import make_belt
+from houtu_collar import tailor_collar
 from houtu_drape import drape
 from houtu_embroidery import embroider_cloud,embroider_skirt
 from zhurong_costume import reference,thin_shell
@@ -77,6 +78,7 @@ def clothe(c,rig,body,mats,scene,sculpt):
     for modifier in masks:
         modifier.show_viewport=False
     bpy.context.view_layer.update()
+    tailor_collar(c,rig,body,mats)
     skin_donor,skin_project,skin,_points,_rows=reference(body,rig)
     donor,project,tree,_points,_rows=reference(coat,rig)
     seams=Surface()
@@ -88,15 +90,15 @@ def clothe(c,rig,body,mats,scene,sculpt):
             rows=[[],[]]
             for j in range(49):
                 t=j/48
-                z=1.410-.161*t
-                width=.012+.031*math.sin(math.pi*t)**.65
+                z=1.350-.115*t
+                width=.010+.020*math.sin(math.pi*t)**.65
                 for k in range(13):
                     u=k/12*2-1
-                    x=sign*(.042+.100*t)+u*width
+                    x=sign*(.050+.050*t)+u*width
                     origin=Vector((x,-.5 if front else .5,z))
                     direction=Vector((0,1 if front else -1,0))
                     p,n,_,_=tree.ray_cast(origin,direction,1)
-                    assert p is not None,'后土云肩裁片离开衣面'
+                    assert p is not None,'后土云肩裁片离开衣面：'+str((front,side,j,k,x,z))
                     point=p+n*(.004+.001*math.sin(math.pi*t))
                     flesh,normal,_,_=skin.find_nearest(point)
                     point+=normal*max(0,.012-(point-flesh).dot(normal))
@@ -185,7 +187,7 @@ def clothe(c,rig,body,mats,scene,sculpt):
         ribbon=Surface()
         for j in range(65):
             t=j/64
-            center=Vector((sign*(.085+.040*t),-.175-.025*math.sin(t*math.pi),1.365-1.15*t))
+            center=Vector((sign*(.085+.040*t),-.175-.025*math.sin(t*math.pi),1.320-1.105*t))
             width=.021+.006*math.sin(t*math.pi)
             lower=max(0,min(1,(t-.48)/.32))
             for k in range(9):

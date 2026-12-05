@@ -157,7 +157,7 @@ public static class VerifyFemale
         var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         var pupilLuminance = 0f;
-        var viewCount = isHoutu ? 17 : 8;
+        var viewCount = isHoutu ? 19 : 8;
         var aura = isHoutu ? allMeshes.Single(m => m.name == "GOD_HT_AWKFX") : null;
         if (isHoutu)
         {
@@ -254,6 +254,18 @@ public static class VerifyFemale
                 camera.fieldOfView = 26;
                 camera.transform.position = new Vector3(0, .97f, 1.1f);
                 camera.transform.LookAt(new Vector3(0, .88f, .13f));
+            }
+            if (view == 17)
+            {
+                camera.fieldOfView = 28;
+                camera.transform.position = new Vector3(-.55f, 1.52f, .76f);
+                camera.transform.LookAt(new Vector3(0, 1.42f, .02f));
+            }
+            if (view == 18)
+            {
+                camera.fieldOfView = 28;
+                camera.transform.position = new Vector3(.50f, 1.55f, -.75f);
+                camera.transform.LookAt(new Vector3(0, 1.43f, -.02f));
             }
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;

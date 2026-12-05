@@ -189,6 +189,17 @@ def prepare_runtime(c,rig):
                 bmesh.update_edit_mesh(obj.data,loop_triangles=False,destructive=False)
                 bpy.ops.mesh.decimate(ratio=ratio)
                 bpy.ops.object.mode_set(mode='OBJECT')
+            elif ratio<1 and source.get('运行时保留领肩高度'):
+                bpy.ops.object.mode_set(mode='EDIT')
+                bpy.ops.mesh.select_mode(type='FACE')
+                bpy.ops.mesh.select_all(action='DESELECT')
+                editable=bmesh.from_edit_mesh(obj.data)
+                for face in editable.faces:
+                    if all(v.co.z<source['运行时保留领肩高度'] for v in face.verts):
+                        face.select_set(True)
+                bmesh.update_edit_mesh(obj.data,loop_triangles=False,destructive=False)
+                bpy.ops.mesh.decimate(ratio=ratio)
+                bpy.ops.object.mode_set(mode='OBJECT')
             elif ratio<1 and len(obj.data.vertices)>64:
                 modifier=obj.modifiers.new('距离减面','DECIMATE')
                 modifier.ratio=ratio
