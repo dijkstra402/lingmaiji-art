@@ -154,11 +154,14 @@ public static class VerifyFemale
         camera.gameObject.AddComponent<UniversalAdditionalCameraData>();
         var target = new RenderTexture(960, 960, 24) { antiAliasing = 4 };
         target.Create();
+        // 离屏渲染与后续像素投影必须使用同一宽高比，不能沿用屏幕比例。
+        camera.aspect = (float)target.width / target.height;
         var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         var pupilLuminance = 0f;
         var clothingSamples = 0;
         var hairDifference = 1f;
+        var skinDifference = 0f;
         var viewCount = isHoutu ? 23 : 8;
         var aura = isHoutu ? allMeshes.Single(m => m.name == "GOD_HT_AWKFX") : null;
         if (isHoutu)
@@ -326,9 +329,47 @@ public static class VerifyFemale
             }
             if (view == 3)
             {
+                var skin = meshes[0].sharedMaterials.Single(m => m.name == (isHoutu ? "后土_皮肤" : "剑修_皮肤"));
+                Assert.IsTrue(skin.IsKeywordEnabled("_METALLICSPECGLOSSMAP") && skin.GetTexture("_SpecGlossMap") != null, "成女分区表面图未进入实际材质");
+                var originalPixels = image.GetPixels();
+                var surface = skin.GetTexture("_SpecGlossMap");
+                var uniform = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+                uniform.LoadImage(File.ReadAllBytes(folder + "/textures/" + catalog.materials.Single(m => m.name == skin.name).surfaceTexture));
+                var reflectance = uniform.GetPixel(0, 0);
+                reflectance.a = .37f;
+                uniform.Reinitialize(1, 1, TextureFormat.RGBA32, false);
+                uniform.SetPixel(0, 0, reflectance);
+                uniform.Apply();
+                skin.SetTexture("_SpecGlossMap", uniform);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                skinDifference = image.GetPixels().Select((color, i) => Mathf.Abs(color.r - originalPixels[i].r) + Mathf.Abs(color.g - originalPixels[i].g) + Mathf.Abs(color.b - originalPixels[i].b)).Average();
+                skin.SetTexture("_SpecGlossMap", surface);
+                UnityEngine.Object.DestroyImmediate(uniform);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                var restoredDifference = image.GetPixels().Select((color, i) => Mathf.Abs(color.r - originalPixels[i].r) + Mathf.Abs(color.g - originalPixels[i].g) + Mathf.Abs(color.b - originalPixels[i].b)).Average();
+                Assert.IsTrue(skinDifference > .00001f && restoredDifference < .00001f, "肤质未实际参与近景着色或恢复后画面不一致");
+                var eyeRecord = catalog.materials.Single(m => m.name.StartsWith("棕色眼球_CC0"));
+                var eyeTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                eyeTexture.LoadImage(File.ReadAllBytes(folder + "/textures/" + eyeRecord.texture));
+                var posed = new Mesh();
+                meshes[0].BakeMesh(posed);
+                var eyeVertices = posed.vertices;
+                var eyeUvs = posed.uv;
+                var pupilPoints = posed.GetTriangles(Array.FindIndex(meshes[0].sharedMaterials, m => m.name == eyeRecord.name)).Distinct().Where(i =>
+                {
+                    var uv = eyeUvs[i];
+                    var color = eyeTexture.GetPixel((int)(Mathf.Repeat(uv.x, 1) * eyeTexture.width), (int)(Mathf.Repeat(uv.y, 1) * eyeTexture.height));
+                    return color.a > .99f && Mathf.Max(color.r, color.g, color.b) < .06f;
+                }).Select(i => meshes[0].transform.TransformPoint(eyeVertices[i])).ToArray();
                 foreach (var eyeBone in meshes[0].bones.Where(b => b.name == "eye.L" || b.name == "eye.R"))
                 {
-                    var point = camera.WorldToViewportPoint(eyeBone.position);
+                    var points = pupilPoints.Where(p => Vector3.Distance(p, eyeBone.position) < .02f && p.z > eyeBone.position.z).ToArray();
+                    Assert.IsTrue(points.Length > 8, "实际眼球没有找到不透明深色瞳孔表面");
+                    var point = camera.WorldToViewportPoint(points.Aggregate(Vector3.zero, (a, b) => a + b) / points.Length);
                     var darkest = 1f;
                     for (var y = -4; y <= 4; y++)
                         for (var x = -4; x <= 4; x++)
@@ -338,11 +379,13 @@ public static class VerifyFemale
                         }
                     pupilLuminance = Mathf.Max(pupilLuminance, darkest);
                 }
+                UnityEngine.Object.DestroyImmediate(eyeTexture);
+                UnityEngine.Object.DestroyImmediate(posed);
             }
             File.WriteAllBytes(Path.Combine(output, (isHoutu ? "houtu" : "female") + "-unity-" + view + ".jpg"), image.EncodeToJPG(88));
         }
         Assert.IsTrue(pupilLuminance < .25f, "实际近景没有出现深色瞳孔，眼球透明效果未完成");
-        File.WriteAllText(Path.Combine(output, (isHoutu ? "后土" : "成女精修") + "Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":" + expectedBones + ",\"动作数\":" + expectedClips + ",\"动作采样姿态\":" + poseCount + ",\"静音视角\":" + viewCount + ",\"衣装可见采样\":" + clothingSamples + ",\"头发着色最小像素差\":" + (isHoutu ? hairDifference : 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"布料最大法线误差度\":" + clothNormalError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"网格内存估值字节\":" + allMeshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m.sharedMesh)) + "}");
+        File.WriteAllText(Path.Combine(output, (isHoutu ? "后土" : "成女精修") + "Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":" + expectedBones + ",\"动作数\":" + expectedClips + ",\"动作采样姿态\":" + poseCount + ",\"静音视角\":" + viewCount + ",\"衣装可见采样\":" + clothingSamples + ",\"头发着色最小像素差\":" + (isHoutu ? hairDifference : 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"肤质反射像素差\":" + skinDifference.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"布料最大法线误差度\":" + clothNormalError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"网格内存估值字节\":" + allMeshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m.sharedMesh)) + "}");
         Debug.Log(title + "的三级网格、完整动作、合睑与" + viewCount + "个静音视角检查通过。");
     }
 }

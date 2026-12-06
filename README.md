@@ -8,6 +8,8 @@
 
 重建使用 `tools/build_female.py`，源检查使用 `tests/verify_female.py`。通过 `tools/export_emei.py -- --asset female --format glb` 生成三级游戏模型，使用 `tests/verify_female_exports.py` 实际回读。需要 Unity 时将格式改为 `fbx`，再运行 `python3 tools/preview_unity.py --asset female`；检查使用本机 Unity 2022.3.62f3c1，静音运行，成功后自动清除一次性工程。
 
+成女与后土共用匹配原UV的官方CC0女性皮肤底图，原图和校验记录位于 `vendor/makehuman/female`。`tools/female_skin.py` 随成女重建生成一张1024像素粗糙度，区分额鼻、眼周、脸颊和唇部，并覆盖后土领口露出的完整颈前。用Blender运行 `tests/verify_female_skin.py -- --asset female --format source`，将角色改为 `houtu`、格式改为 `glb` 或 `fbx` 可分别检查真实源与三级导出。皮肤改动后先重建成女，再重建后土；Unity近景另通过均匀表面图对照确认分区参与实际着色。
+
 后土源文件为 `assets/灵脉纪_后土.blend`，编辑场景为“后土_编辑”。独立赭金礼服包含四合云肩与山河细绣、原生布料塑形的赤褐长褶裙、双垂帛、透雕山冠和闭合链环组佩；六峰岩嶂作为可开关的觉醒附加层，与人物共用204根骨骼。厚德、地动、归土三段神技连同基础动作和表情共十四段。人物仍待近景与动作美术验收，当前体型、衣料层次、冠饰雕刻和法相造型都可以继续编辑。
 
 使用 `tools/build_houtu.py` 重建；更改原始裙片时加 `-- --sculpt-cloth` 重新求解；改动人体、裙片或腿部动作后，加 `-- --sculpt-motion` 重新制作行走、奔跑、弯膝与倒地的逐帧修形。动作修形使用标准形态键，静态原生衣褶与固定裙腰保留，游戏端播放已制作的动作。`tests/verify_houtu.py` 检查两种蒙皮共380姿态、实际衣装皮肤间隙、冠佩与岩体实体；`tests/verify_female.py -- --asset houtu` 独立检查真实成女骨点、眼口与发际。游戏导出使用 `tools/export_guardian.py -- --asset houtu --format glb`，实际回读使用 `tests/verify_female_exports.py -- --asset houtu`；本机Unity先导出同版FBX，再运行 `python3 tools/preview_unity.py --asset houtu`。正常与觉醒各三个距离场景，共用身体、骨架、动作和图片。 在Blender选中 `GOD_HT_Rig`，可在动作编辑器选择十四段动作；裙摆形态可以在对应衣装对象的形态键面板继续编辑。

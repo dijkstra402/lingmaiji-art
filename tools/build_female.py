@@ -18,6 +18,7 @@ from emei_head import add_expressions
 from guardian_eyelids import bake_blink,calibrate_lids
 from human_topology import surface_projector
 from female_groom import groom
+from female_skin import refine_skin
 from zhurong_face import refine_brows
 
 
@@ -185,6 +186,7 @@ def main():
     calibrate_lids(body,eyes,rig)
     fit_lashes(c,rig,body)
     bake_blink(rig,scene)
+    refine_skin(body,rig,scene)
     for modifier in body.modifiers:
         if modifier.type=='MASK':
             modifier.show_viewport=True

@@ -1,0 +1,12 @@
+{
+  "项目": "MakeHuman 官方系统皮肤",
+  "资产": "young_asian_female 使用的青年女性底色",
+  "许可": "CC0 1.0",
+  "许可说明": "https://static.makehumancommunity.org/about/license.html",
+  "官方资产清单": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+  "文件": "young_lightskinned_female_diffuse3.png",
+  "来源": "https://download.tuxfamily.org/makehuman/assets/1.2/base/skins/textures/young_lightskinned_female_diffuse3.png",
+  "SHA256": "1d82f782b7d2da732229633bd2d14754d873fff53cdb1d088977bcf67ae19dde",
+  "原始字节数": 3884420,
+  "说明": "仅保存CC0原始图形资产；旧版材质文件仅用于核对图片路径，不引入其材质描述、程序或着色器代码。"
+}
