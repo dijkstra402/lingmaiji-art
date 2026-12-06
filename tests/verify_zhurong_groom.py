@@ -87,6 +87,11 @@ if args.format=='source':
             body.modifiers.remove(mod)
     brows=[bpy.data.objects[name] for name in ['剑修眉形_底色','剑修眉形_细丝']]
     fibers=brows[1]
+    brow_uv=np.asarray([data.uv[:] for data in fibers.data.uv_layers.active.data])*np.asarray(image.size)
+    assert np.allclose(brow_uv.min(axis=0),(.5,.5),atol=.0001) and np.allclose(brow_uv.max(axis=0),(2,2.5),atol=.0001),'实体眉丝UV偏离预定实色区，检查图集倍数是否被长度限制覆盖'
+    brow_alpha=np.asarray(image.pixels[:]).reshape(image.size[1],image.size[0],4)[:,:,3]
+    assert np.all(brow_alpha[np.floor(brow_uv[:,1]).astype(int),np.floor(brow_uv[:,0]).astype(int)]>.99),'实体眉丝被实际图集裁切'
+    report['眉丝实色区像素范围']=[brow_uv.min(axis=0).tolist(),brow_uv.max(axis=0).tolist()]
     bm=bmesh.new()
     bm.from_mesh(fibers.data)
     assert all(e.is_manifold for e in bm.edges) and bm.calc_volume(signed=True)>0,'实际眉丝不是闭合外向实体'
@@ -106,6 +111,15 @@ if args.format=='source':
     levels=[(body,brows)]
 if args.format!='source':
     levels=[(o,[o]) for o in lod_meshes([o for o in bpy.data.objects if o.type=='MESH'],args.format,asset)]
+    near=levels[0][0]
+    eye=rig.data.bones['eye.L'].head_local.z
+    brow_uv=np.asarray([near.data.uv_layers.active.data[i].uv[:] for face in near.data.polygons if near.data.materials[face.material_index].name=='eyebrow' and all(eye+.016<near.data.vertices[v].co.z<eye+.042 for v in face.vertices) for i in face.loop_indices])*np.asarray(image.size)
+    brow_uv=brow_uv[brow_uv[:,1]<8*factor]
+    assert len(brow_uv)==(38016 if args.asset=='rushou' else 23232),'近景实体眉丝三角角点缺失或混入眉底裁切区'
+    assert np.allclose(brow_uv.min(axis=0),(.5,.5),atol=.0001) and np.allclose(brow_uv.max(axis=0),(2,2.5),atol=.0001),'游戏导出仍保留错误的实体眉丝UV尺度'
+    brow_alpha=np.asarray(image.pixels[:]).reshape(image.size[1],image.size[0],4)[:,:,3]
+    assert np.all(brow_alpha[np.floor(brow_uv[:,1]).astype(int),np.floor(brow_uv[:,0]).astype(int)]>.99),'实际游戏实体眉丝被图集裁切'
+    report['眉丝实色区像素范围']=[brow_uv.min(axis=0).tolist(),brow_uv.max(axis=0).tolist()]
 graph=bpy.context.evaluated_depsgraph_get()
 
 
