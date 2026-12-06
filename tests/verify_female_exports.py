@@ -78,6 +78,16 @@ for mesh in meshes:
     mesh.data.calc_loop_triangles()
     report['三级三角面'].append(len(mesh.data.loop_triangles))
     assert all(t.area>0 for t in mesh.data.loop_triangles),'成女游戏网格有退化面'
+    if mesh==meshes[0]:
+        image=next(m for m in mesh.data.materials if m.name=='eyebrow').node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
+        eye=rig.data.bones['eye.L'].head_local.z
+        brow_uv=np.asarray([mesh.data.uv_layers.active.data[i].uv[:] for face in mesh.data.polygons if mesh.data.materials[face.material_index].name=='eyebrow' and all(eye+.016<mesh.data.vertices[v].co.z<eye+.042 for v in face.vertices) for i in face.loop_indices])*np.asarray(image.size)
+        brow_uv=brow_uv[brow_uv[:,1]<16]
+        assert len(brow_uv)==38016,'近景实体眉丝三角角点缺失或混入眉底裁切区'
+        assert np.allclose(brow_uv.min(axis=0),(.5,.5),atol=.0001) and np.allclose(brow_uv.max(axis=0),(2,2.5),atol=.0001),'游戏导出仍保留错误的实体眉丝UV尺度'
+        alpha=np.asarray(image.pixels[:]).reshape(image.size[1],image.size[0],4)[:,:,3]
+        assert np.all(alpha[np.floor(brow_uv[:,1]).astype(int),np.floor(brow_uv[:,0]).astype(int)]>.99),'实际游戏实体眉丝被图集裁切'
+        report['近景眉丝实色区像素范围']=[brow_uv.min(axis=0).tolist(),brow_uv.max(axis=0).tolist()]
     assert len(mesh.data.shape_keys.key_blocks)==(89 if is_houtu else 2),'合睑或后土逐帧布料修形未完整回读'
     for vertex in mesh.data.vertices:
         row=[g.weight for g in vertex.groups if g.weight>0]

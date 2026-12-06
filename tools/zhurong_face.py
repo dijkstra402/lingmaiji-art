@@ -140,9 +140,8 @@ def refine_brows(c,rig,skin,project,silver=False,feminine=False):
                 normals.append(normal)
             length=sum((points[k+1]-points[k]).length for k in range(5))
             if length>.0038:
-                factor=.0035/length
                 for k in range(6):
-                    t=k/5*factor
+                    t=k/5*.0035/length
                     points[k],rows[k],normals[k]=sample(sign,s+ds*t+.0035*math.sin(math.pi*t),root+dv*t+curl*math.sin(math.pi*t),.00044+.00010*math.sin(math.pi*t))
             rings=[]
             for k,point in enumerate(points):

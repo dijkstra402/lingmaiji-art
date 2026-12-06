@@ -16,6 +16,7 @@ from geometry import collection
 from houtu_costume import clothe,materials
 from houtu_ornaments import awakening,ornaments
 from houtu_motion import apply_motion
+from houtu_groom import groom
 
 
 def prepare():
@@ -184,6 +185,7 @@ def main():
     parser.add_argument('--sculpt-motion',action='store_true',help='重新制作行走、奔跑、弯膝与倒地的逐帧褶裙修形')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     scene,c,rig,body=prepare()
+    groom(c,rig,body)
     mats=materials()
     clothe(c,rig,body,mats,scene,args.sculpt_cloth)
     ornaments(c,rig,mats)

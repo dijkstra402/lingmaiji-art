@@ -157,7 +157,9 @@ public static class VerifyFemale
         var image = new Texture2D(960, 960, TextureFormat.RGB24, false);
         var output = Environment.GetEnvironmentVariable("LINGMAIJI_PREVIEW_OUT");
         var pupilLuminance = 0f;
-        var viewCount = isHoutu ? 21 : 8;
+        var clothingSamples = 0;
+        var hairDifference = 1f;
+        var viewCount = isHoutu ? 23 : 8;
         var aura = isHoutu ? allMeshes.Single(m => m.name == "GOD_HT_AWKFX") : null;
         if (isHoutu)
         {
@@ -273,10 +275,55 @@ public static class VerifyFemale
                 camera.transform.position = view == 19 ? new Vector3(0, 1.76f, .67f) : new Vector3(-.46f, 1.76f, .46f);
                 camera.transform.LookAt(new Vector3(0, 1.70f, .015f));
             }
+            if (view == 21)
+            {
+                camera.fieldOfView = 24;
+                camera.transform.position = new Vector3(-.39f, 1.70f, .37f);
+                camera.transform.LookAt(new Vector3(-.047f, 1.64f, .034f));
+            }
+            if (view == 22)
+            {
+                camera.fieldOfView = 24;
+                camera.transform.position = new Vector3(-.28f, 1.82f, -.57f);
+                camera.transform.LookAt(new Vector3(0, 1.70f, -.025f));
+            }
+            // 新建管线的首次完整渲染用于初始化材质资源，正式截图从下一帧开始。
+            if (view == 0)
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
             image.Apply();
+            if (isHoutu && view < 3)
+            {
+                var background = image.GetPixel(0, 0);
+                foreach (var point in new[] { new Vector3(0, 1.2f, 0), new Vector3(0, .7f, 0), new Vector3(.06f, .45f, 0) })
+                {
+                    var projected = camera.WorldToViewportPoint(instance.transform.TransformPoint(point));
+                    var pixel = image.GetPixel((int)(projected.x * image.width), (int)(projected.y * image.height));
+                    var difference = Mathf.Abs(pixel.r - background.r) + Mathf.Abs(pixel.g - background.g) + Mathf.Abs(pixel.b - background.b);
+                    Assert.IsTrue(difference > .12f, "全身预览衣装漏绘：层级" + view + "，采样位置" + point);
+                    clothingSamples++;
+                }
+                var originalPixels = image.GetPixels();
+                var hairMaterials = meshes[view].sharedMaterials.Where(m => m.name == "hair" || m.name == "墨发_发际绒层").ToArray();
+                Assert.AreEqual(2, hairMaterials.Length, "实际距离网格缺少底发或发际材质");
+                var hairColors = hairMaterials.Select(m => m.GetColor("_BaseColor")).ToArray();
+                for (var i = 0; i < hairMaterials.Length; i++)
+                    hairMaterials[i].SetColor("_BaseColor", new Color(16, 0, 16, hairColors[i].a));
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                hairDifference = Mathf.Min(hairDifference, image.GetPixels().Select((color, i) => Mathf.Abs(color.r - originalPixels[i].r) + Mathf.Abs(color.g - originalPixels[i].g) + Mathf.Abs(color.b - originalPixels[i].b)).Average());
+                for (var i = 0; i < hairMaterials.Length; i++)
+                    hairMaterials[i].SetColor("_BaseColor", hairColors[i]);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                image.ReadPixels(new Rect(0, 0, 960, 960), 0, 0);
+                image.Apply();
+                var restoredDifference = image.GetPixels().Select((color, i) => Mathf.Abs(color.r - originalPixels[i].r) + Mathf.Abs(color.g - originalPixels[i].g) + Mathf.Abs(color.b - originalPixels[i].b)).Average();
+                Assert.IsTrue(restoredDifference < .00001f, "首张全身预览与材质恢复后的画面不一致：层级" + view);
+                Assert.IsTrue(hairDifference > .0001f, "实际全身预览未绘制头发：层级" + view);
+            }
             if (view == 3)
             {
                 foreach (var eyeBone in meshes[0].bones.Where(b => b.name == "eye.L" || b.name == "eye.R"))
@@ -295,7 +342,7 @@ public static class VerifyFemale
             File.WriteAllBytes(Path.Combine(output, (isHoutu ? "houtu" : "female") + "-unity-" + view + ".jpg"), image.EncodeToJPG(88));
         }
         Assert.IsTrue(pupilLuminance < .25f, "实际近景没有出现深色瞳孔，眼球透明效果未完成");
-        File.WriteAllText(Path.Combine(output, (isHoutu ? "后土" : "成女精修") + "Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":" + expectedBones + ",\"动作数\":" + expectedClips + ",\"动作采样姿态\":" + poseCount + ",\"静音视角\":" + viewCount + ",\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"布料最大法线误差度\":" + clothNormalError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"网格内存估值字节\":" + allMeshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m.sharedMesh)) + "}");
+        File.WriteAllText(Path.Combine(output, (isHoutu ? "后土" : "成女精修") + "Unity检查.json"), "{\"检查结果\":\"通过\",\"骨骼数\":" + expectedBones + ",\"动作数\":" + expectedClips + ",\"动作采样姿态\":" + poseCount + ",\"静音视角\":" + viewCount + ",\"衣装可见采样\":" + clothingSamples + ",\"头发着色最小像素差\":" + (isHoutu ? hairDifference : 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"实际材质映射\":" + catalog.materials.Length + ",\"瞳孔中心采样亮度\":" + pupilLuminance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"布料最大法线误差度\":" + clothNormalError.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"网格内存估值字节\":" + allMeshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m.sharedMesh)) + "}");
         Debug.Log(title + "的三级网格、完整动作、合睑与" + viewCount + "个静音视角检查通过。");
     }
 }

@@ -68,6 +68,12 @@ for obj in [o for o in c.objects if o.type=='MESH']:
         row=[g for g in vertex.groups if obj.vertex_groups[g.group].name in rig.data.bones and g.weight>0]
         assert 1<=len(row)<=4,obj.name+'存在无权重或超过四影响的顶点'
         assert abs(sum(g.weight for g in row)-1)<.0001,obj.name+'蒙皮权重未归一化'
+brow=c.objects['剑修眉形_细丝']
+brow_image=brow.data.materials[0].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].links[0].from_node.image
+brow_uv=np.asarray([data.uv[:] for data in brow.data.uv_layers.active.data])*np.asarray(brow_image.size)
+assert np.allclose(brow_uv.min(axis=0),(.5,.5),atol=.0001) and np.allclose(brow_uv.max(axis=0),(2,2.5),atol=.0001),'实体眉丝UV偏离预定实色区，检查图集倍数是否被长度限制覆盖'
+brow_alpha=np.asarray(brow_image.pixels[:]).reshape(brow_image.size[1],brow_image.size[0],4)[:,:,3]
+assert np.all(brow_alpha[np.floor(brow_uv[:,1]).astype(int),np.floor(brow_uv[:,0]).astype(int)]>.99),'实体眉丝被实际图集裁切'
 for modifier in body.modifiers:
     if modifier.type=='MASK':
         modifier.show_viewport=False
@@ -85,6 +91,7 @@ def coordinates():
 labels=[a.name.rsplit('_',1)[1] for a in bpy.data.actions if a.name.startswith(rig.name+'_')]
 assert len(labels)==(14 if is_houtu else 11),'成女缺少八种基础动作与三种表情'
 report={'骨骼数':len(rig.data.bones),'连续人体控制点':len(body.data.vertices),'真实成女骨点数':len(reference.data.bones),'动作':{},'错误恢复':'真实破坏眼骨位置后拒绝，恢复后通过'}
+report['眉丝实色区像素范围']=[brow_uv.min(axis=0).tolist(),brow_uv.max(axis=0).tolist()]
 
 
 def pose(label,frame):
